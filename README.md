@@ -1,16 +1,38 @@
-# React + Vite
+# Estação Futuro
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+O projeto está separado em dois módulos independentes:
 
-Currently, two official plugins are available:
+- `frontend/`: aplicação React + Vite.
+- `backend/`: API Node.js + Express.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Requisitos
 
-## React Compiler
+- Node.js e npm. O back-end requer Node.js 20 ou superior.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Executar o front-end
 
-## Expanding the ESLint configuration
+No PowerShell, a partir da raiz do projeto:
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```powershell
+Set-Location .\frontend
+npm.cmd ci
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+npm.cmd run dev
+```
+
+O Vite informa no terminal o endereço local da aplicação. Se necessário, configure `VITE_API_BASE_URL` no arquivo `frontend/.env` (por exemplo, `http://localhost:3000/api`) para apontar para a API.
+
+## Executar o back-end
+
+Em outro terminal PowerShell, a partir da raiz do projeto:
+
+```powershell
+Set-Location .\backend
+npm.cmd ci
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+npm.cmd run dev
+```
+
+A API fica disponível em `http://localhost:3000`; verifique-a em `http://localhost:3000/api/health`. Para executar os testes do back-end, use `npm.cmd test` dentro de `backend/`.
+
+O back-end atualmente implementa somente a rota de saúde. As demais operações chamadas pelos serviços do front-end ainda não estão implementadas na API.
