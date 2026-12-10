@@ -12,6 +12,7 @@ node_modules/
 dist/
 dist-ssr/
 *.local
+backend/src/generated/prisma/
 
 # Environment files
 .env
@@ -28,3 +29,6 @@ dist-ssr/
 *.njsproj
 *.sln
 *.sw?
+
+# Supabase temporary files
+/supabase/.temp/

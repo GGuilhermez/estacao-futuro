@@ -11,9 +11,15 @@ import Layout from '../components/layout/Layout';
 import Inicio from '../pages/Inicio';
 import Dashboard from '../pages/Dashboard';
 import Login from '../pages/Login';
+import GestaoUsuarios from '../pages/GestaoUsuarios';
 import ModuloInterno from '../pages/ModuloInterno';
+import Secretarias from '../pages/Secretarias';
+import Desafios from '../pages/Desafios';
+import Equipes from '../pages/Equipes';
+import Propostas from '../pages/Propostas';
 import { AuthProvider } from '../auth/AuthContext';
 import { useAuth } from '../auth/useAuth';
+import { MODULOS_POR_PERFIL } from '../auth/perfis';
 import { WorkspaceProvider } from '../workflow/WorkspaceProvider';
 
 function LandingRoute() {
@@ -25,22 +31,34 @@ function LandingRoute() {
 }
 
 function RotaProtegida({ children }) {
-  const { estaAutenticado } = useAuth();
+  const { estaAutenticado, carregando } = useAuth();
+  if (carregando) {
+    return <p role="status">Verificando sessão...</p>;
+  }
   return estaAutenticado ? children : <Navigate to="/login" replace />;
 }
 
 function ModuloRota() {
   const { modulo } = useParams();
   const { perfil } = useAuth();
-  const permitidos = {
-    administrador: ['desafios', 'propostas', 'avaliacoes', 'projetos', 'equipes', 'etapas', 'entregas', 'pessoas', 'consultas'],
-    representante: ['desafios', 'propostas', 'projetos', 'consultas'],
-    professor: ['equipes', 'projetos', 'etapas', 'entregas', 'consultas'],
-    estudante: ['desafios', 'propostas', 'equipes', 'projetos', 'etapas', 'entregas'],
-  };
-  const modulosPermitidos = permitidos[perfil?.id] || [];
+  const modulosPermitidos = MODULOS_POR_PERFIL[perfil?.id] || [];
   if (!modulosPermitidos.includes(modulo)) {
     return <Navigate to="/app/dashboard" replace />;
+  }
+  if (modulo === 'pessoas') {
+    return <GestaoUsuarios key={modulo} />;
+  }
+  if (modulo === 'secretarias') {
+    return <Secretarias key={modulo} />;
+  }
+  if (modulo === 'desafios') {
+    return <Desafios key={modulo} />;
+  }
+  if (modulo === 'equipes') {
+    return <Equipes key={modulo} />;
+  }
+  if (modulo === 'propostas') {
+    return <Propostas key={modulo} />;
   }
   return <ModuloInterno key={modulo} modulo={modulo} />;
 }

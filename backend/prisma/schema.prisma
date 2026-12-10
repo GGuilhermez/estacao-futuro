@@ -1,0 +1,455 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["public", "auth"]
+}
+
+enum PerfilUsuario {
+  ADMINISTRADOR
+  GESTOR
+  PROFESSOR
+  ESTUDANTE
+
+  @@map("perfil_usuario")
+  @@schema("public")
+}
+
+enum ResultadoAvaliacao {
+  APROVADA
+  REPROVADA
+  NECESSITA_AJUSTES
+
+  @@map("resultado_avaliacao")
+  @@schema("public")
+}
+
+enum StatusDesafio {
+  RASCUNHO
+  EM_REVISAO
+  ABERTO
+  ENCERRADO
+  CANCELADO
+  ARQUIVADO
+
+  @@map("status_desafio")
+  @@schema("public")
+}
+
+enum StatusEntrega {
+  PENDENTE
+  ENVIADA
+  APROVADA
+  DEVOLVIDA
+
+  @@map("status_entrega")
+  @@schema("public")
+}
+
+enum StatusEtapa {
+  PENDENTE
+  EM_ANDAMENTO
+  CONCLUIDA
+  ATRASADA
+  CANCELADA
+
+  @@map("status_etapa")
+  @@schema("public")
+}
+
+enum StatusPiloto {
+  PLANEJADO
+  REGISTRADO
+  CONCLUIDO
+  CANCELADO
+
+  @@map("status_piloto")
+  @@schema("public")
+}
+
+enum StatusProjeto {
+  EM_FORMACAO
+  EM_DESENVOLVIMENTO
+  EM_AVALIACAO
+  CONCLUIDO
+  ARQUIVADO
+
+  @@map("status_projeto")
+  @@schema("public")
+}
+
+enum StatusProposta {
+  RASCUNHO
+  ENVIADA
+  EM_AVALIACAO
+  APROVADA
+  REPROVADA
+
+  @@map("status_proposta")
+  @@schema("public")
+}
+
+model Usuario {
+  id        String        @id @db.Uuid
+  nome      String        @db.VarChar(150)
+  perfil    PerfilUsuario @default(ESTUDANTE)
+  ativo     Boolean       @default(true)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  identidadeAuth SupabaseAuthIdentity @relation(fields: [id], references: [id]) @ignore
+
+  desafiosCriados       Desafio[]             @relation("DesafioCriador")
+  propostasCriadas      Proposta[]            @relation("PropostaCriador")
+  avaliacoes            Avaliacao[]           @relation("AvaliacaoAvaliador")
+  etapasResponsaveis    EtapaProjeto[]        @relation("EtapaResponsavel")
+  entregasEnviadas      EntregaProjeto[]      @relation("EntregaEnviadaPor")
+  membrosEquipe         MembroEquipe[]        @relation("MembroUsuario")
+  equipesOrientadas     Equipe[]              @relation("EquipeOrientador")
+  projetosOrientados    Projeto[]             @relation("ProjetoOrientador")
+  memoriasRegistradas   MemoriaInstitucional[] @relation("MemoriaRegistradaPor")
+  pilotosResponsavel    ProjetoPiloto[]       @relation("PilotoResponsavel")
+  secretariasGeridas    SecretariaGestor[]     @relation("SecretariaGestorUsuario")
+  versoesPropostas      PropostaVersao[]       @relation("PropostaVersaoAutor")
+
+  @@map("usuarios")
+  @@schema("public")
+}
+
+model SupabaseAuthIdentity {
+  id      String  @id @db.Uuid
+  usuario Usuario? @ignore
+
+  @@map("users")
+  @@schema("auth")
+  @@ignore
+}
+
+model Secretaria {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nome      String    @unique @db.VarChar(150)
+  descricao String?
+  ativo     Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  desafios Desafio[]
+  gestores SecretariaGestor[]
+
+  @@map("secretarias")
+  @@schema("public")
+}
+
+model SecretariaGestor {
+  secretariaId String   @map("secretaria_id") @db.Uuid
+  gestorId     String   @map("gestor_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  secretaria Secretaria @relation(fields: [secretariaId], references: [id], onDelete: Cascade)
+  gestor     Usuario    @relation("SecretariaGestorUsuario", fields: [gestorId], references: [id], onDelete: Cascade)
+
+  @@id([secretariaId, gestorId])
+  @@index([gestorId])
+  @@map("secretaria_gestores")
+  @@schema("public")
+}
+
+model Desafio {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  titulo          String        @db.VarChar(200)
+  descricao       String
+  problema        String
+  objetivo        String
+  secretariaId    String        @map("secretaria_id") @db.Uuid
+  criadoPor       String        @map("criado_por") @db.Uuid
+  status          StatusDesafio @default(RASCUNHO)
+  dataAbertura    DateTime?     @map("data_abertura") @db.Date
+  dataEncerramento DateTime?    @map("data_encerramento") @db.Date
+  observacaoRevisao String?     @map("observacao_revisao")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime      @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  secretaria Secretaria @relation(fields: [secretariaId], references: [id])
+  criador    Usuario    @relation("DesafioCriador", fields: [criadoPor], references: [id])
+  propostas  Proposta[]
+  projetosLegados Projeto[] @relation("ProjetoDesafioLegado")
+
+  @@index([secretariaId])
+  @@index([criadoPor])
+  @@map("desafios")
+  @@schema("public")
+}
+
+model Equipe {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nome             String   @db.VarChar(150)
+  descricao        String?
+  orientadorId     String?  @map("orientador_id") @db.Uuid
+  projetoLegadoId  String?  @map("projeto_legado_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  orientador    Usuario?       @relation("EquipeOrientador", fields: [orientadorId], references: [id], onDelete: SetNull)
+  projetoLegado Projeto?       @relation("EquipeProjetoLegado", fields: [projetoLegadoId], references: [id], onDelete: SetNull)
+  membros       MembroEquipe[]
+  propostas     Proposta[]
+
+  @@index([orientadorId])
+  @@index([projetoLegadoId])
+  @@map("equipes")
+  @@schema("public")
+}
+
+model MembroEquipe {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  equipeId   String   @map("equipe_id") @db.Uuid
+  usuarioId  String   @map("usuario_id") @db.Uuid
+  funcao     String   @db.VarChar(100)
+  dataEntrada DateTime @default(dbgenerated("CURRENT_DATE")) @map("data_entrada") @db.Date
+  dataSaida  DateTime? @map("data_saida") @db.Date
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  equipe  Equipe  @relation(fields: [equipeId], references: [id], onDelete: Cascade)
+  usuario Usuario @relation("MembroUsuario", fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@unique([equipeId, usuarioId])
+  @@index([usuarioId])
+  @@map("membros_equipe")
+  @@schema("public")
+}
+
+model Proposta {
+  id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  desafioId         String         @map("desafio_id") @db.Uuid
+  equipeId          String         @map("equipe_id") @db.Uuid
+  titulo            String         @db.VarChar(200)
+  problema          String
+  solucao           String
+  justificativa     String
+  objetivos         String
+  metodologia       String?
+  resultadosEsperados String?      @map("resultados_esperados")
+  versao            Int            @default(1)
+  status            StatusProposta @default(RASCUNHO)
+  criadoPor         String         @map("criado_por") @db.Uuid
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  desafio   Desafio     @relation(fields: [desafioId], references: [id])
+  equipe    Equipe      @relation(fields: [equipeId], references: [id])
+  criador   Usuario     @relation("PropostaCriador", fields: [criadoPor], references: [id])
+  avaliacoes Avaliacao[]
+  projeto   Projeto?
+  versoes   PropostaVersao[]
+
+  @@index([desafioId])
+  @@index([equipeId])
+  @@index([criadoPor])
+  @@map("propostas")
+  @@schema("public")
+}
+
+model PropostaVersao {
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propostaId    String         @map("proposta_id") @db.Uuid
+  numero        Int
+  titulo        String         @db.VarChar(200)
+  problema      String
+  solucao       String
+  justificativa String
+  objetivos     String
+  metodologia   String?
+  resultadosEsperados String?  @map("resultados_esperados")
+  status        StatusProposta
+  alteradoPor   String         @map("alterado_por") @db.Uuid
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  proposta Proposta @relation(fields: [propostaId], references: [id], onDelete: Cascade)
+  autor    Usuario  @relation("PropostaVersaoAutor", fields: [alteradoPor], references: [id])
+
+  @@unique([propostaId, numero])
+  @@index([alteradoPor])
+  @@map("propostas_versoes")
+  @@schema("public")
+}
+
+model Projeto {
+  id            String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  titulo        String        @db.VarChar(200)
+  descricao     String
+  desafioId     String        @map("desafio_id") @db.Uuid
+  propostaId    String?       @unique(map: "projetos_proposta_id_unique") @map("proposta_id") @db.Uuid
+  orientadorId  String?       @map("orientador_id") @db.Uuid
+  status        StatusProjeto @default(EM_FORMACAO)
+  dataInicio    DateTime?     @map("data_inicio") @db.Date
+  dataConclusao DateTime?     @map("data_conclusao") @db.Date
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  desafio       Desafio               @relation("ProjetoDesafioLegado", fields: [desafioId], references: [id])
+  proposta      Proposta?             @relation(fields: [propostaId], references: [id], onDelete: Restrict)
+  orientador    Usuario?              @relation("ProjetoOrientador", fields: [orientadorId], references: [id])
+  equipesLegadas Equipe[]             @relation("EquipeProjetoLegado")
+  etapas        EtapaProjeto[]
+  indicadores   IndicadorImpacto[]
+  memoria       MemoriaInstitucional?
+  piloto        ProjetoPiloto?
+
+  @@index([desafioId])
+  @@index([orientadorId])
+  @@map("projetos")
+  @@schema("public")
+}
+
+model CriterioAvaliacao {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nome      String   @db.VarChar(150)
+  descricao String?
+  peso      Decimal  @db.Decimal
+  ativo     Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  notas NotaAvaliacao[]
+
+  @@map("criterios_avaliacao")
+  @@schema("public")
+}
+
+model Avaliacao {
+  id                  String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propostaId          String              @map("proposta_id") @db.Uuid
+  avaliadorId         String              @map("avaliador_id") @db.Uuid
+  resultado           ResultadoAvaliacao
+  observacoes         String?
+  justificativaAjustes String?             @map("justificativa_ajustes")
+  prazoAjustes        DateTime?            @map("prazo_ajustes") @db.Date
+  dataAvaliacao       DateTime             @default(now()) @map("data_avaliacao") @db.Timestamptz(6)
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  proposta  Proposta         @relation(fields: [propostaId], references: [id], onDelete: Cascade)
+  avaliador Usuario          @relation("AvaliacaoAvaliador", fields: [avaliadorId], references: [id])
+  notas     NotaAvaliacao[]
+
+  @@unique([propostaId, avaliadorId])
+  @@index([avaliadorId])
+  @@map("avaliacoes")
+  @@schema("public")
+}
+
+model NotaAvaliacao {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  avaliacaoId String   @map("avaliacao_id") @db.Uuid
+  criterioId  String   @map("criterio_id") @db.Uuid
+  nota        Decimal  @db.Decimal
+  comentario  String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  avaliacao Avaliacao       @relation(fields: [avaliacaoId], references: [id], onDelete: Cascade)
+  criterio  CriterioAvaliacao @relation(fields: [criterioId], references: [id])
+
+  @@unique([avaliacaoId, criterioId])
+  @@map("notas_avaliacao")
+  @@schema("public")
+}
+
+model EtapaProjeto {
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projetoId     String      @map("projeto_id") @db.Uuid
+  titulo        String      @db.VarChar(200)
+  descricao     String?
+  ordem         Int
+  status        StatusEtapa @default(PENDENTE)
+  dataInicio    DateTime?   @map("data_inicio") @db.Date
+  dataPrazo     DateTime?   @map("data_prazo") @db.Date
+  dataConclusao DateTime?   @map("data_conclusao") @db.Date
+  responsavelId String?     @map("responsavel_id") @db.Uuid
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime    @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  projeto     Projeto          @relation(fields: [projetoId], references: [id], onDelete: Cascade)
+  responsavel Usuario?         @relation("EtapaResponsavel", fields: [responsavelId], references: [id])
+  entregas    EntregaProjeto[]
+
+  @@unique([projetoId, ordem])
+  @@index([responsavelId])
+  @@map("etapas_projeto")
+  @@schema("public")
+}
+
+model EntregaProjeto {
+  id         String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  etapaId    String        @map("etapa_id") @db.Uuid
+  titulo     String        @db.VarChar(200)
+  descricao  String?
+  status     StatusEntrega @default(PENDENTE)
+  enviadoPor String?       @map("enviado_por") @db.Uuid
+  dataEnvio  DateTime?     @map("data_envio") @db.Timestamptz(6)
+  observacoes String?
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime      @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  etapa      EtapaProjeto @relation(fields: [etapaId], references: [id], onDelete: Cascade)
+  remetente  Usuario?     @relation("EntregaEnviadaPor", fields: [enviadoPor], references: [id])
+
+  @@index([etapaId])
+  @@index([enviadoPor])
+  @@map("entregas_projeto")
+  @@schema("public")
+}
+
+model IndicadorImpacto {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projetoId     String   @map("projeto_id") @db.Uuid
+  nome          String   @db.VarChar(150)
+  descricao     String?
+  unidadeMedida String?  @map("unidade_medida") @db.VarChar(50)
+  meta          Decimal? @db.Decimal
+  valorObtido   Decimal? @map("valor_obtido") @db.Decimal
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  projeto Projeto @relation(fields: [projetoId], references: [id], onDelete: Cascade)
+
+  @@index([projetoId])
+  @@map("indicadores_impacto")
+  @@schema("public")
+}
+
+model MemoriaInstitucional {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projetoId    String   @unique @map("projeto_id") @db.Uuid
+  resumo       String
+  resultados   String?
+  aprendizados String?
+  recomendacoes String?
+  registradoPor String? @map("registrado_por") @db.Uuid
+  dataRegistro DateTime @default(dbgenerated("CURRENT_DATE")) @map("data_registro") @db.Date
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  projeto   Projeto  @relation(fields: [projetoId], references: [id], onDelete: Cascade)
+  registrador Usuario? @relation("MemoriaRegistradaPor", fields: [registradoPor], references: [id])
+
+  @@index([registradoPor])
+  @@map("memoria_institucional")
+  @@schema("public")
+}
+
+model ProjetoPiloto {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projetoId      String       @unique @map("projeto_id") @db.Uuid
+  titulo         String       @db.VarChar(200)
+  descricao      String?
+  localAplicacao String?      @map("local_aplicacao") @db.VarChar(200)
+  responsavelId  String?      @map("responsavel_id") @db.Uuid
+  status         StatusPiloto @default(PLANEJADO)
+  dataInicio     DateTime?    @map("data_inicio") @db.Date
+  dataFim        DateTime?    @map("data_fim") @db.Date
+  resultado      String?
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  projeto     Projeto  @relation(fields: [projetoId], references: [id], onDelete: Cascade)
+  responsavel Usuario? @relation("PilotoResponsavel", fields: [responsavelId], references: [id])
+
+  @@index([responsavelId])
+  @@map("projetos_piloto")
+  @@schema("public")
+}

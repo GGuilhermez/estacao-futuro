@@ -5,6 +5,7 @@ const grupos = [
     titulo: 'Visão institucional',
     itens: [
       { nome: 'Início', icone: '⌂' },
+      { nome: 'Secretarias', icone: '▦' },
       { nome: 'Desafios públicos', icone: '△' },
       { nome: 'Propostas', icone: '▤' },
       { nome: 'Avaliação e seleção', icone: '▱' },
@@ -30,8 +31,8 @@ const grupos = [
 
 function Sidebar({ paginaAtual, onNavegar, perfil, onSair, onVerPerfil, className = '' }) {
   const permitidos = {
-    administrador: ['Início', 'Desafios públicos', 'Propostas', 'Avaliação e seleção', 'Portfólio de projetos', 'Equipes', 'Etapas e planejamento', 'Entregas', 'Pessoas', 'Consultas'],
-    representante: ['Início', 'Desafios públicos', 'Propostas', 'Portfólio de projetos', 'Consultas'],
+    administrador: ['Início', 'Secretarias', 'Desafios públicos', 'Propostas', 'Avaliação e seleção', 'Portfólio de projetos', 'Equipes', 'Etapas e planejamento', 'Entregas', 'Pessoas', 'Consultas'],
+    representante: ['Início', 'Secretarias', 'Desafios públicos', 'Propostas', 'Portfólio de projetos', 'Consultas'],
     professor: ['Início', 'Equipes', 'Portfólio de projetos', 'Etapas e planejamento', 'Entregas', 'Consultas'],
     estudante: ['Início', 'Desafios públicos', 'Propostas', 'Portfólio de projetos', 'Equipes', 'Etapas e planejamento', 'Entregas'],
   }[perfil?.id] || ['Início'];
@@ -72,15 +73,15 @@ function Sidebar({ paginaAtual, onNavegar, perfil, onSair, onVerPerfil, classNam
           <div className="usuario-avatar">{perfil?.sigla || 'GH'}</div>
 
           <div className="usuario-info">
-            <strong>{perfil?.nome || 'Usuário demonstrativo'}</strong>
-            <span>Acesso de demonstração</span>
+            <strong>{perfil?.nome || 'Usuário autenticado'}</strong>
+            <span>{perfil?.nomePerfil || 'Perfil não informado'}</span>
           </div>
 
           <button
-            aria-label="Ver perfil demonstrativo"
+            aria-label="Ver perfil"
             className="usuario-menu"
             onClick={onVerPerfil}
-            title="Ver perfil demonstrativo"
+            title="Ver perfil"
             type="button"
           >
             ⋯

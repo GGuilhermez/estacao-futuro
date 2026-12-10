@@ -30,7 +30,7 @@ test('GET /api/health returns the API health status', async () => {
   });
 });
 
-test('development CORS allows only the configured frontend origin', async () => {
+test('CORS allows only the configured frontend origin', async () => {
   await withServer(async (baseUrl) => {
     const allowedResponse = await fetch(`${baseUrl}/api/health`, {
       headers: { Origin: env.frontendOrigin },
@@ -39,16 +39,11 @@ test('development CORS allows only the configured frontend origin', async () => 
       headers: { Origin: 'https://origem-nao-autorizada.example' },
     });
 
-    if (env.nodeEnv === 'development') {
-      assert.equal(
-        allowedResponse.headers.get('access-control-allow-origin'),
-        env.frontendOrigin,
-      );
-      assert.equal(deniedResponse.headers.get('access-control-allow-origin'), null);
-    } else {
-      assert.equal(allowedResponse.headers.get('access-control-allow-origin'), null);
-      assert.equal(deniedResponse.headers.get('access-control-allow-origin'), null);
-    }
+    assert.equal(
+      allowedResponse.headers.get('access-control-allow-origin'),
+      env.frontendOrigin,
+    );
+    assert.equal(deniedResponse.headers.get('access-control-allow-origin'), null);
   });
 });
 

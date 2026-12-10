@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost } from './api';
+import { apiGet, apiPatch, apiPost } from './api';
 
 const recursos = Object.freeze({
   propostas: '/propostas',
@@ -20,34 +20,19 @@ function atualizarProposta(id, dados) {
   return apiPatch(`${recursos.propostas}/${encodeURIComponent(id)}`, dados);
 }
 
-function excluirProposta(id) {
-  return apiDelete(`${recursos.propostas}/${encodeURIComponent(id)}`);
+function enviarProposta(id) {
+  return apiPost(`${recursos.propostas}/${encodeURIComponent(id)}/enviar`);
 }
 
-function enviarParaAvaliacao(id) {
-  return apiPost(`${recursos.propostas}/${encodeURIComponent(id)}/enviar-avaliacao`);
-}
-
-function solicitarAjustes(id, dados) {
-  return apiPost(`${recursos.propostas}/${encodeURIComponent(id)}/ajustes`, dados);
-}
-
-function aprovarProposta(id) {
-  return apiPost(`${recursos.propostas}/${encodeURIComponent(id)}/aprovar`);
-}
-
-function reprovarProposta(id, dados) {
-  return apiPost(`${recursos.propostas}/${encodeURIComponent(id)}/reprovar`, dados);
+function listarVersoesProposta(id) {
+  return apiGet(`${recursos.propostas}/${encodeURIComponent(id)}/versoes`);
 }
 
 export {
-  aprovarProposta,
   atualizarProposta,
   buscarPropostaPorId,
   criarProposta,
-  excluirProposta,
-  enviarParaAvaliacao,
+  enviarProposta,
   listarPropostas,
-  reprovarProposta,
-  solicitarAjustes,
+  listarVersoesProposta,
 };

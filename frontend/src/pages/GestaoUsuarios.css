@@ -1,0 +1,39 @@
+.gestao-usuarios-alerta {
+  margin: 0 0 16px;
+  padding: 12px 15px;
+  border: 1px solid #e8dfd3;
+  border-radius: 9px;
+  background: #fff;
+  color: #4d443d;
+  font-size: 12px;
+}
+
+.gestao-usuarios-alerta.erro {
+  border-color: #e8c8bd;
+  background: #fff4f0;
+  color: #9e3f24;
+}
+
+.gestao-usuarios-alerta.sucesso {
+  border-color: #cee3d2;
+  background: #f2fbf3;
+  color: #27673a;
+}
+
+.gestao-usuarios-carregando {
+  padding: 24px 8px;
+  color: #81786f;
+  font-size: 12px;
+}
+
+.gestao-usuarios-acoes {
+  display: flex;
+  grid-column: 2;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.gestao-usuarios-acoes button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}

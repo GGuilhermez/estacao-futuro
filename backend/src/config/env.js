@@ -33,4 +33,7 @@ export const env = Object.freeze({
   frontendOrigin,
   nodeEnv,
   port,
+  supabaseUrl: process.env.SUPABASE_URL?.trim() || null,
+  supabaseAnonKey: process.env.SUPABASE_ANON_KEY?.trim() || null,
+  supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || null,
 });

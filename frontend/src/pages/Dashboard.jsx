@@ -38,7 +38,7 @@ function Dashboard() {
   const navigate = useNavigate();
   const { perfil } = useAuth();
   const { registros } = useWorkspace();
-  const nomeExibicao = perfil?.nome || 'Usuário demonstrativo';
+  const nomeExibicao = perfil?.nome || 'Usuário autenticado';
   const papel = perfil?.id || 'estudante';
   const dados = useMemo(() => {
     const desafios = registros.desafios || [];
@@ -201,7 +201,7 @@ function Dashboard() {
           <h2>Olá, {nomeExibicao.split(' ')[0]}!</h2>
           <p>
             {papel === 'representante' && !perfil?.setor
-              ? 'O setor não foi informado no perfil demonstrativo; os registros serão filtrados quando esse dado estiver disponível.'
+              ? 'O cadastro não informa um setor; os registros serão filtrados quando esse dado estiver disponível.'
               : saudacoes[papel] || saudacoes.estudante}
           </p>
         </div>

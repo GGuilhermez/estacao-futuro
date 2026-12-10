@@ -7,6 +7,7 @@ import { useAuth } from '../../auth/useAuth';
 
 const nomesDosModulos = {
   dashboard: 'Início',
+  secretarias: 'Secretarias',
   desafios: 'Desafios públicos',
   propostas: 'Propostas',
   avaliacoes: 'Avaliação e seleção',
@@ -20,7 +21,7 @@ const nomesDosModulos = {
 
 function Layout() {
   const navigate = useNavigate();
-  const { perfil, sair: encerrarSessaoDemo } = useAuth();
+  const { perfil, sair } = useAuth();
   const [menuMobileAberto, setMenuMobileAberto] = useState(false);
   const [perfilAberto, setPerfilAberto] = useState(false);
   const location = useLocation();
@@ -30,6 +31,7 @@ function Layout() {
   function navegar(nome) {
     const rotas = {
       Início: 'dashboard',
+      Secretarias: 'secretarias',
       'Desafios públicos': 'desafios',
       Propostas: 'propostas',
       'Avaliação e seleção': 'avaliacoes',
@@ -45,8 +47,8 @@ function Layout() {
     setMenuMobileAberto(false);
   }
 
-  function sair() {
-    encerrarSessaoDemo();
+  async function encerrarSessao() {
+    await sair();
     navigate('/login', { replace: true });
   }
 
@@ -75,7 +77,7 @@ function Layout() {
         paginaAtual={paginaAtual}
         onNavegar={navegar}
         perfil={perfil}
-        onSair={sair}
+        onSair={encerrarSessao}
         onVerPerfil={() => setPerfilAberto(true)}
       />
 
@@ -83,7 +85,7 @@ function Layout() {
         <Header
           paginaAtual={paginaAtual}
           perfil={perfil}
-          onSair={sair}
+          onSair={encerrarSessao}
           perfilAberto={perfilAberto}
           onVerPerfil={() => setPerfilAberto(true)}
           onFecharPerfil={() => setPerfilAberto(false)}
@@ -97,7 +99,7 @@ function Layout() {
           <span>Estação Futuro</span>
           <span>Desafios públicos, soluções acadêmicas</span>
 
-          <button onClick={sair}>
+          <button onClick={encerrarSessao} type="button">
             Sair
           </button>
         </footer>

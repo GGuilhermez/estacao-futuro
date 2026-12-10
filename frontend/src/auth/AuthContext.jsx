@@ -1,39 +1,206 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AuthContext } from './authContextDefinition';
-import { perfisDemonstrativos } from './perfis';
-const CHAVE_SESSAO_DEMO = 'estacao-futuro-perfil-demo';
-
-function lerPerfil() {
-  try {
-    const perfil = JSON.parse(sessionStorage.getItem(CHAVE_SESSAO_DEMO));
-    return perfisDemonstrativos.find((item) => item.id === perfil?.id) || null;
-  } catch {
-    return null;
-  }
-}
+import { mapearUsuarioAutenticado } from './perfis';
+import {
+  atualizarSenha as atualizarSenhaAuth,
+  entrar as entrarAuth,
+  obterSessao,
+  solicitarRecuperacaoSenha as solicitarRecuperacaoSenhaAuth,
+  sair as sairAuth,
+} from '../services/authService';
+import { getSupabaseClient } from './supabaseClient';
 
 export function AuthProvider({ children }) {
-  const [perfil, setPerfil] = useState(lerPerfil);
+  const [perfil, setPerfil] = useState(null);
+  const [carregando, setCarregando] = useState(true);
+  const [erroAuth, setErroAuth] = useState('');
+  const [recuperacaoSenha, setRecuperacaoSenha] = useState(false);
 
-  function entrarDemonstracao(perfilSelecionado) {
-    const perfilPermitido = perfisDemonstrativos.find((item) => item.id === perfilSelecionado.id);
-    if (!perfilPermitido) return;
-    sessionStorage.setItem(CHAVE_SESSAO_DEMO, JSON.stringify(perfilPermitido));
-    setPerfil(perfilPermitido);
-  }
+  useEffect(() => {
+    let active = true;
+    let requestVersion = 0;
+    let subscription;
 
-  function sair() {
-    sessionStorage.removeItem(CHAVE_SESSAO_DEMO);
+    async function sincronizarPerfil(session) {
+      const currentVersion = ++requestVersion;
+      if (!session) {
+        if (active) {
+          setPerfil(null);
+          setCarregando(false);
+        }
+        return;
+      }
+
+      if (active) setCarregando(true);
+      const result = await obterSessao();
+      if (!active || currentVersion !== requestVersion) return;
+
+      if (result.error) {
+        setPerfil(null);
+        setErroAuth(result.error.message);
+        if ([401, 403].includes(result.status)) {
+          try {
+            const { error } = await getSupabaseClient().auth.signOut({ scope: 'local' });
+            if (error && active) {
+              setErroAuth('Não foi possível encerrar a sessão inválida.');
+            }
+          } catch {
+            if (active) {
+              setErroAuth('Não foi possível encerrar a sessão inválida.');
+            }
+          }
+        }
+      } else {
+        const authenticatedProfile = mapearUsuarioAutenticado(result.data?.user);
+        if (!authenticatedProfile) {
+          setPerfil(null);
+          setErroAuth('O cadastro retornado pela API não possui um perfil válido.');
+          try {
+            await getSupabaseClient().auth.signOut({ scope: 'local' });
+          } catch {
+            if (active) setErroAuth('Não foi possível encerrar a sessão inválida.');
+          }
+        } else {
+          setPerfil(authenticatedProfile);
+          setErroAuth('');
+        }
+      }
+
+      if (active) setCarregando(false);
+    }
+
+    try {
+      const supabase = getSupabaseClient();
+      const { data } = supabase.auth.onAuthStateChange((event, session) => {
+        if (event === 'PASSWORD_RECOVERY') setRecuperacaoSenha(true);
+        if (event === 'SIGNED_OUT') setRecuperacaoSenha(false);
+        window.setTimeout(() => {
+          void sincronizarPerfil(session);
+        }, 0);
+      });
+      subscription = data.subscription;
+
+      supabase.auth.getSession().then(({ data: sessionData, error }) => {
+        if (!active) return;
+        if (error) {
+          setPerfil(null);
+          setErroAuth('Não foi possível recuperar a sessão.');
+          setCarregando(false);
+          return;
+        }
+        void sincronizarPerfil(sessionData.session);
+      }).catch(() => {
+        if (!active) return;
+        setPerfil(null);
+        setErroAuth('Não foi possível recuperar a sessão.');
+        setCarregando(false);
+      });
+    } catch (error) {
+      window.setTimeout(() => {
+        if (!active) return;
+        setPerfil(null);
+        setErroAuth(error.message);
+        setCarregando(false);
+      }, 0);
+    }
+
+    return () => {
+      active = false;
+      requestVersion += 1;
+      subscription?.unsubscribe();
+    };
+  }, []);
+
+  const entrar = useCallback(async (credentials) => {
+    setErroAuth('');
+    const result = await entrarAuth(credentials);
+    if (result.error) {
+      setErroAuth(result.error.message);
+      return result;
+    }
+
+    const authenticatedProfile = mapearUsuarioAutenticado(result.data?.user);
+    if (!authenticatedProfile) {
+      const error = {
+        code: 'USER_PROFILE_INVALID',
+        message: 'O cadastro retornado pela API não possui um perfil válido.',
+      };
+      setErroAuth(error.message);
+      return { data: null, error, status: 403 };
+    }
+
+    setPerfil(authenticatedProfile);
+    setErroAuth('');
+    return result;
+  }, []);
+
+  const sair = useCallback(async () => {
+    const result = await sairAuth();
     setPerfil(null);
-  }
+    setRecuperacaoSenha(false);
+    setErroAuth(result.error?.message || '');
+    return result;
+  }, []);
+
+  const solicitarRecuperacaoSenha = useCallback(async (email) => {
+    const result = await solicitarRecuperacaoSenhaAuth(email);
+    if (result.error) setErroAuth(result.error.message);
+    return result;
+  }, []);
+
+  const atualizarSenha = useCallback(async (password) => {
+    const result = await atualizarSenhaAuth(password);
+    if (result.error) {
+      setErroAuth(result.error.message);
+      return result;
+    }
+
+    const sessionResult = await obterSessao();
+    if (sessionResult.error) {
+      setErroAuth(sessionResult.error.message);
+      return sessionResult;
+    }
+
+    const authenticatedProfile = mapearUsuarioAutenticado(sessionResult.data?.user);
+    if (!authenticatedProfile) {
+      const error = {
+        code: 'USER_PROFILE_INVALID',
+        message: 'O cadastro retornado pela API não possui um perfil válido.',
+      };
+      setErroAuth(error.message);
+      return { data: null, error, status: 403 };
+    }
+
+    setPerfil(authenticatedProfile);
+    setRecuperacaoSenha(false);
+    setErroAuth('');
+    return { data: { user: authenticatedProfile }, error: null, status: 200 };
+  }, []);
+
+  const limparErro = useCallback(() => setErroAuth(''), []);
 
   const valor = useMemo(() => ({
     perfil,
+    carregando,
+    erroAuth,
+    recuperacaoSenha,
     estaAutenticado: Boolean(perfil),
-    entrarDemonstracao,
+    entrar,
     sair,
-  }), [perfil]);
+    solicitarRecuperacaoSenha,
+    atualizarSenha,
+    limparErro,
+  }), [
+    perfil,
+    carregando,
+    erroAuth,
+    recuperacaoSenha,
+    entrar,
+    sair,
+    solicitarRecuperacaoSenha,
+    atualizarSenha,
+    limparErro,
+  ]);
 
   return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>;
 }
-

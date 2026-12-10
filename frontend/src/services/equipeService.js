@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost } from './api';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from './api';
 
 const recursos = Object.freeze({
   equipes: '/equipes',
@@ -20,14 +20,21 @@ function atualizarEquipe(id, dados) {
   return apiPatch(`${recursos.equipes}/${encodeURIComponent(id)}`, dados);
 }
 
-function excluirEquipe(id) {
-  return apiDelete(`${recursos.equipes}/${encodeURIComponent(id)}`);
-}
-
 function listarMembros(equipeId, parametros = {}) {
   return apiGet(
     `${recursos.equipes}/${encodeURIComponent(equipeId)}/membros`,
     parametros,
+  );
+}
+
+function listarCandidatos(perfil, search = '') {
+  return apiGet(`${recursos.equipes}/candidatos`, { perfil, search });
+}
+
+function atribuirOrientador(equipeId, orientadorId = null) {
+  return apiPut(
+    `${recursos.equipes}/${encodeURIComponent(equipeId)}/orientador`,
+    { orientadorId },
   );
 }
 
@@ -46,10 +53,11 @@ function removerMembro(equipeId, usuarioId) {
 
 export {
   adicionarMembro,
+  atribuirOrientador,
   atualizarEquipe,
   buscarEquipePorId,
   criarEquipe,
-  excluirEquipe,
+  listarCandidatos,
   listarEquipes,
   listarMembros,
   removerMembro,

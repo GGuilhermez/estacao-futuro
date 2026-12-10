@@ -1,4 +1,9 @@
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+import { obterAccessToken } from '../auth/supabaseClient';
+
+const apiBaseUrl = (
+  import.meta.env.VITE_API_BASE_URL ||
+  (import.meta.env.DEV ? 'http://localhost:3000/api' : '')
+).replace(/\/$/, '');
 
 function criarUrlApi(caminho) {
   if (!caminho) {
@@ -49,14 +54,27 @@ async function apiRequest(caminho, opcoes = {}) {
     );
   }
 
-  const headers = new Headers(opcoes.headers || {});
+  const { auth = true, ...fetchOptions } = opcoes;
+  const headers = new Headers(fetchOptions.headers || {});
 
-  if (opcoes.body !== undefined && !(opcoes.body instanceof FormData)) {
+  if (auth && !headers.has('Authorization')) {
+    try {
+      const accessToken = await obterAccessToken();
+      if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+    } catch (error) {
+      return criarResultadoErro(
+        error.code || 'AUTH_SESSION_UNAVAILABLE',
+        error.message || 'Não foi possível recuperar a sessão.',
+      );
+    }
+  }
+
+  if (fetchOptions.body !== undefined && !(fetchOptions.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
 
   try {
-    let corpo = opcoes.body;
+    let corpo = fetchOptions.body;
 
     if (corpo !== undefined && !(corpo instanceof FormData) &&
       typeof corpo !== 'string') {
@@ -64,7 +82,7 @@ async function apiRequest(caminho, opcoes = {}) {
     }
 
     const resposta = await fetch(url, {
-      ...opcoes,
+      ...fetchOptions,
       body: corpo,
       headers,
     });

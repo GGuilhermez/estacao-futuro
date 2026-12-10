@@ -1,17 +1,26 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { perfisDemonstrativos } from '../auth/perfis';
 import { useAuth } from '../auth/useAuth';
 import Marca from '../components/Marca';
 import './Login.css';
 
 function Login() {
   const navigate = useNavigate();
-  const { entrarDemonstracao } = useAuth();
+  const {
+    atualizarSenha,
+    carregando,
+    entrar,
+    erroAuth,
+    estaAutenticado,
+    recuperacaoSenha,
+    solicitarRecuperacaoSenha,
+  } = useAuth();
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
-  const [lembrar, setLembrar] = useState(false);
   const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [novaSenha, setNovaSenha] = useState('');
+  const [confirmarSenha, setConfirmarSenha] = useState('');
+  const [enviando, setEnviando] = useState(false);
   const [erros, setErros] = useState({});
   const [mensagem, setMensagem] = useState('');
   const [recuperacaoAberta, setRecuperacaoAberta] = useState(false);
@@ -19,11 +28,17 @@ function Login() {
   const [erroRecuperacao, setErroRecuperacao] = useState('');
   const [mensagemRecuperacao, setMensagemRecuperacao] = useState('');
 
+  useEffect(() => {
+    if (!carregando && estaAutenticado && !recuperacaoSenha) {
+      navigate('/app/dashboard', { replace: true });
+    }
+  }, [carregando, estaAutenticado, recuperacaoSenha, navigate]);
+
   function validarEmail(valor) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor);
   }
 
-  function enviarFormulario(evento) {
+  async function enviarFormulario(evento) {
     evento.preventDefault();
     const novosErros = {};
     if (!email.trim()) novosErros.email = 'Informe seu e-mail.';
@@ -32,7 +47,15 @@ function Login() {
     setErros(novosErros);
 
     if (Object.keys(novosErros).length === 0) {
-      setMensagem('A autenticação real ainda não está disponível. Utilize o acesso demonstrativo abaixo.');
+      setEnviando(true);
+      setMensagem('');
+      const result = await entrar({ email, password: senha });
+      setEnviando(false);
+      if (result.error) {
+        setMensagem(result.error.message);
+      } else {
+        navigate('/app/dashboard', { replace: true });
+      }
     } else {
       setMensagem('');
     }
@@ -45,7 +68,7 @@ function Login() {
     setRecuperacaoAberta(true);
   }
 
-  function enviarRecuperacao(evento) {
+  async function enviarRecuperacao(evento) {
     evento.preventDefault();
     if (!emailRecuperacao.trim()) {
       setErroRecuperacao('Informe seu e-mail.');
@@ -58,16 +81,38 @@ function Login() {
       return;
     }
     setErroRecuperacao('');
-    setMensagemRecuperacao('A recuperação de senha estará disponível após a integração da autenticação.');
+    setEnviando(true);
+    const result = await solicitarRecuperacaoSenha(emailRecuperacao.trim());
+    setEnviando(false);
+    setMensagemRecuperacao(result.error
+      ? result.error.message
+      : 'Se houver uma conta vinculada a este e-mail, enviaremos instruções para redefinir a senha.');
   }
 
-  function selecionarPerfil(perfil) {
-    entrarDemonstracao(perfil);
+  async function enviarNovaSenha(evento) {
+    evento.preventDefault();
+    if (!novaSenha) {
+      setMensagem('Informe a nova senha.');
+      return;
+    }
+    if (novaSenha !== confirmarSenha) {
+      setMensagem('As senhas não coincidem.');
+      return;
+    }
+
+    setEnviando(true);
+    setMensagem('');
+    const result = await atualizarSenha(novaSenha);
+    setEnviando(false);
+    if (result.error) {
+      setMensagem(result.error.message);
+      return;
+    }
     navigate('/app/dashboard', { replace: true });
   }
 
   return (
-    <main className="login-demonstracao">
+    <main className="login-pagina">
       <section className="login-apresentacao" aria-label="Apresentação institucional">
         <Link className="login-marca" to="/">
           <Marca />
@@ -109,101 +154,112 @@ function Login() {
         <div className="login-cartao">
           <div className="login-cartao-introducao">
             <span className="login-etiqueta">ACESSO À PLATAFORMA</span>
-            <h2>Bem-vindo ao Estação Futuro</h2>
-            <p>Entre com suas credenciais para acessar a plataforma.</p>
+            <h2>{recuperacaoSenha ? 'Defina sua nova senha' : 'Bem-vindo ao Estação Futuro'}</h2>
+            <p>
+              {recuperacaoSenha
+                ? 'Escolha uma nova senha para sua conta institucional.'
+                : 'Entre com suas credenciais para acessar a plataforma.'}
+            </p>
           </div>
 
-          <form className="login-formulario" onSubmit={enviarFormulario} noValidate>
-            <label className="login-campo">
-              <span>E-mail</span>
-              <span className={`login-campo-controle${erros.email ? ' login-campo-erro' : ''}`}>
-                <span className="login-campo-icone" aria-hidden="true">@</span>
-                <input
-                  autoComplete="email"
-                  name="email"
-                  onChange={(evento) => {
-                    setEmail(evento.target.value);
-                    if (erros.email) setErros((atuais) => ({ ...atuais, email: undefined }));
-                  }}
-                  placeholder="Digite seu e-mail institucional"
-                  type="email"
-                  value={email}
-                />
-              </span>
-              {erros.email && <small className="login-mensagem-erro">{erros.email}</small>}
-            </label>
-
-            <label className="login-campo">
-              <span>Senha</span>
-              <span className={`login-campo-controle${erros.senha ? ' login-campo-erro' : ''}`}>
-                <span className="login-campo-icone login-cadeado" aria-hidden="true">■</span>
-                <input
-                  autoComplete="current-password"
-                  name="senha"
-                  onChange={(evento) => {
-                    setSenha(evento.target.value);
-                    if (erros.senha) setErros((atuais) => ({ ...atuais, senha: undefined }));
-                  }}
-                  placeholder="Digite sua senha"
-                  type={mostrarSenha ? 'text' : 'password'}
-                  value={senha}
-                />
-                <button
-                  aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
-                  className="login-revelar-senha"
-                  onClick={() => setMostrarSenha((visivel) => !visivel)}
-                  type="button"
-                >
-                  {mostrarSenha ? 'Ocultar' : 'Ver'}
-                </button>
-              </span>
-              {erros.senha && <small className="login-mensagem-erro">{erros.senha}</small>}
-            </label>
-
-            <div className="login-opcoes">
-              <label className="login-lembrar">
-                <input
-                  checked={lembrar}
-                  onChange={(evento) => setLembrar(evento.target.checked)}
-                  type="checkbox"
-                />
-                <span aria-hidden="true" />
-                Lembrar de mim
+          {recuperacaoSenha ? (
+            <form className="login-formulario" onSubmit={enviarNovaSenha} noValidate>
+              <label className="login-campo">
+                <span>Nova senha</span>
+                <span className="login-campo-controle">
+                  <input
+                    autoComplete="new-password"
+                    onChange={(evento) => setNovaSenha(evento.target.value)}
+                    type="password"
+                    value={novaSenha}
+                  />
+                </span>
               </label>
-              <button className="login-esqueci" onClick={abrirRecuperacao} type="button">
-                Esqueci minha senha
+              <label className="login-campo">
+                <span>Confirme a nova senha</span>
+                <span className="login-campo-controle">
+                  <input
+                    autoComplete="new-password"
+                    onChange={(evento) => setConfirmarSenha(evento.target.value)}
+                    type="password"
+                    value={confirmarSenha}
+                  />
+                </span>
+              </label>
+              {(mensagem || erroAuth) && (
+                <div className="login-aviso" role="status">{mensagem || erroAuth}</div>
+              )}
+              <button className="login-entrar" disabled={enviando} type="submit">
+                {enviando ? 'Salvando...' : 'Atualizar senha'}
               </button>
-            </div>
+            </form>
+          ) : (
+            <form className="login-formulario" onSubmit={enviarFormulario} noValidate>
+              <label className="login-campo">
+                <span>E-mail</span>
+                <span className={`login-campo-controle${erros.email ? ' login-campo-erro' : ''}`}>
+                  <span className="login-campo-icone" aria-hidden="true">@</span>
+                  <input
+                    autoComplete="email"
+                    name="email"
+                    onChange={(evento) => {
+                      setEmail(evento.target.value);
+                      if (erros.email) setErros((atuais) => ({ ...atuais, email: undefined }));
+                    }}
+                    placeholder="Digite seu e-mail institucional"
+                    type="email"
+                    value={email}
+                  />
+                </span>
+                {erros.email && <small className="login-mensagem-erro">{erros.email}</small>}
+              </label>
 
-            {mensagem && <div className="login-aviso" role="status">{mensagem}</div>}
+              <label className="login-campo">
+                <span>Senha</span>
+                <span className={`login-campo-controle${erros.senha ? ' login-campo-erro' : ''}`}>
+                  <span className="login-campo-icone login-cadeado" aria-hidden="true">■</span>
+                  <input
+                    autoComplete="current-password"
+                    name="senha"
+                    onChange={(evento) => {
+                      setSenha(evento.target.value);
+                      if (erros.senha) setErros((atuais) => ({ ...atuais, senha: undefined }));
+                    }}
+                    placeholder="Digite sua senha"
+                    type={mostrarSenha ? 'text' : 'password'}
+                    value={senha}
+                  />
+                  <button
+                    aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
+                    className="login-revelar-senha"
+                    onClick={() => setMostrarSenha((visivel) => !visivel)}
+                    type="button"
+                  >
+                    {mostrarSenha ? 'Ocultar' : 'Ver'}
+                  </button>
+                </span>
+                {erros.senha && <small className="login-mensagem-erro">{erros.senha}</small>}
+              </label>
 
-            <button className="login-entrar" type="submit">
-              Entrar <span aria-hidden="true">→</span>
-            </button>
-          </form>
-
-          <section className="login-demonstracao-area" aria-labelledby="titulo-demonstracao">
-            <div className="login-demonstracao-cabecalho">
-              <div>
-                <span>AMBIENTE DE DEMONSTRAÇÃO</span>
-                <h3 id="titulo-demonstracao">Acessar demonstração</h3>
-              </div>
-              <small>Sem autenticação real</small>
-            </div>
-            <div className="login-demonstracao-perfis">
-              {perfisDemonstrativos.map((perfil) => (
-                <button
-                  key={perfil.id}
-                  onClick={() => selecionarPerfil(perfil)}
-                  type="button"
-                >
-                  <span className="login-perfil-sigla">{perfil.sigla}</span>
-                  <strong>{perfil.nome}</strong>
-                  <span aria-hidden="true">›</span>
+              <div className="login-opcoes">
+                <button className="login-esqueci" onClick={abrirRecuperacao} type="button">
+                  Esqueci minha senha
                 </button>
-              ))}
-            </div>
-          </section>
+              </div>
+
+              {(mensagem || erroAuth) && (
+                <div className="login-aviso" role="status">{mensagem || erroAuth}</div>
+              )}
+
+              <button className="login-entrar" disabled={enviando} type="submit">
+                {enviando ? 'Validando...' : <>Entrar <span aria-hidden="true">→</span></>}
+              </button>
+              <p className="login-ambiente-nota">
+                Acesso disponível para contas ativas cadastradas pela instituição.
+              </p>
+            </form>
+          )}
+
         </div>
       </section>
 
@@ -265,8 +321,8 @@ function Login() {
                 >
                   Cancelar
                 </button>
-                <button className="login-modal-confirmar" type="submit">
-                  Enviar instruções
+                <button className="login-modal-confirmar" disabled={enviando} type="submit">
+                  {enviando ? 'Enviando...' : 'Enviar instruções'}
                 </button>
               </div>
             </form>

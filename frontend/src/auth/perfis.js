@@ -1,26 +1,49 @@
-export const perfisDemonstrativos = [
-  {
+export const PERFIS_POR_CODIGO = Object.freeze({
+  ADMINISTRADOR: Object.freeze({
     id: 'administrador',
     nome: 'Administrador institucional',
     sigla: 'AI',
-    responsabilidade: 'Gerencia usuários, revisa desafios, avalia propostas e acompanha projetos.',
-  },
-  {
+  }),
+  GESTOR: Object.freeze({
     id: 'representante',
     nome: 'Representante público',
     sigla: 'RP',
-    responsabilidade: 'Apresenta desafios públicos de seu setor e acompanha demandas relacionadas.',
-  },
-  {
+  }),
+  PROFESSOR: Object.freeze({
     id: 'professor',
     nome: 'Professor',
     sigla: 'PR',
-    responsabilidade: 'Orienta equipes e acompanha projetos e entregas acadêmicas.',
-  },
-  {
+  }),
+  ESTUDANTE: Object.freeze({
     id: 'estudante',
     nome: 'Estudante',
     sigla: 'ES',
-    responsabilidade: 'Participa de equipes, propostas acadêmicas e entregas de projetos.',
-  },
-];
+  }),
+});
+
+export const MODULOS_POR_PERFIL = Object.freeze({
+  administrador: [
+    'secretarias', 'desafios', 'propostas', 'avaliacoes', 'projetos', 'equipes',
+    'etapas', 'entregas', 'pessoas', 'consultas',
+  ],
+  representante: ['secretarias', 'desafios', 'propostas', 'projetos', 'consultas'],
+  professor: ['equipes', 'projetos', 'etapas', 'entregas', 'consultas'],
+  estudante: ['desafios', 'propostas', 'equipes', 'projetos', 'etapas', 'entregas'],
+});
+
+export function mapearUsuarioAutenticado(usuario) {
+  const perfil = PERFIS_POR_CODIGO[usuario?.perfil];
+  if (!usuario || !perfil ||
+      typeof usuario.id !== 'string' || typeof usuario.nome !== 'string') {
+    return null;
+  }
+
+  return {
+    id: perfil.id,
+    nome: usuario.nome,
+    nomePerfil: perfil.nome,
+    perfilCodigo: usuario.perfil,
+    sigla: perfil.sigla,
+    usuarioId: usuario.id,
+  };
+}

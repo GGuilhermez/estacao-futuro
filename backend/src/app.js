@@ -3,21 +3,34 @@ import express from 'express';
 import { env } from './config/env.js';
 import { errorHandler } from './middlewares/errorHandler.middleware.js';
 import { notFound } from './middlewares/notFound.middleware.js';
-import apiRouter from './routes/index.js';
+import { createApiRouter } from './routes/index.js';
 
-export function createApp() {
+export function createApp({
+  authService,
+  usersService,
+  secretariasService,
+  desafiosService,
+  equipesService,
+  propostasService,
+} = {}) {
   const app = express();
 
-  if (env.nodeEnv === 'development') {
-    app.use(cors({
-      origin: (origin, callback) => {
-        callback(null, origin === env.frontendOrigin);
-      },
-    }));
-  }
-
+  app.use(cors({
+    origin: (origin, callback) => {
+      callback(null, origin === env.frontendOrigin ? env.frontendOrigin : false);
+    },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Authorization', 'Content-Type'],
+  }));
   app.use(express.json({ limit: '1mb' }));
-  app.use('/api', apiRouter);
+  app.use('/api', createApiRouter({
+    authService,
+    usersService,
+    secretariasService,
+    desafiosService,
+    equipesService,
+    propostasService,
+  }));
   app.use(notFound);
   app.use(errorHandler);
 

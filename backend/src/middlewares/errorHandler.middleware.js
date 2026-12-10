@@ -12,18 +12,21 @@ export function errorHandler(error, _request, response, next) {
       : 500;
   const isInvalidJson = error.type === 'entity.parse.failed';
 
-  if (status >= 500) {
-    console.error(error);
+  if (status >= 500 && !error.expose) {
+    console.error('Erro interno do servidor.', { name: error.name });
   }
 
+  const exposeError = status < 500 || error.expose;
   response.status(status).json({
     code: isInvalidJson
       ? 'INVALID_JSON'
-      : error.code || (status === 404 ? 'ROUTE_NOT_FOUND' : 'INTERNAL_SERVER_ERROR'),
+      : exposeError
+        ? error.code || (status === 404 ? 'ROUTE_NOT_FOUND' : 'REQUEST_FAILED')
+        : 'INTERNAL_SERVER_ERROR',
     message: isInvalidJson
       ? 'O corpo da requisição contém JSON inválido.'
-      : status >= 500
-        ? 'Erro interno do servidor.'
-        : error.message || 'A requisição não pôde ser processada.',
+      : exposeError
+        ? error.message || 'A requisição não pôde ser processada.'
+        : 'Erro interno do servidor.',
   });
 }

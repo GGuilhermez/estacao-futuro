@@ -19,7 +19,7 @@ function Header({
         </div>
 
         <div className="header-acoes">
-          <span className="header-selo-demonstracao">Ambiente demonstrativo</span>
+          <span className="header-selo-demonstracao">{perfil?.nomePerfil || 'Conta autenticada'}</span>
           <button
             aria-expanded={perfilAberto}
             aria-haspopup="dialog"
@@ -30,7 +30,7 @@ function Header({
             <span className="header-avatar">{perfil?.sigla || 'EF'}</span>
             <span className="header-perfil-info">
               <strong>{perfil?.nome || 'Usuário demonstrativo'}</strong>
-              <span>{perfil?.nome || 'Perfil demonstrativo'}</span>
+              <span>{perfil?.nomePerfil || 'Perfil não informado'}</span>
             </span>
             <span aria-hidden="true" className="header-seta">⌄</span>
           </button>
@@ -43,7 +43,7 @@ function Header({
       {perfilAberto && (
         <div className="modal-fundo" role="presentation" onMouseDown={onFecharPerfil}>
           <section
-            aria-labelledby="perfil-demonstrativo-titulo"
+            aria-labelledby="perfil-autenticado-titulo"
             aria-modal="true"
             className="modal-institucional perfil-modal"
             onMouseDown={(evento) => evento.stopPropagation()}
@@ -54,8 +54,8 @@ function Header({
             <div className="perfil-modal-cabecalho">
               <span className="header-avatar perfil-modal-avatar">{perfil?.sigla || 'EF'}</span>
               <div>
-                <h2 id="perfil-demonstrativo-titulo">{perfil?.nome || 'Usuário demonstrativo'}</h2>
-                <p>{perfil?.responsabilidade || 'Perfil de acesso demonstrativo.'}</p>
+                <h2 id="perfil-autenticado-titulo">{perfil?.nome || 'Usuário autenticado'}</h2>
+                <p>Perfil definido no cadastro institucional.</p>
               </div>
             </div>
             <dl className="perfil-modal-dados">
@@ -65,7 +65,7 @@ function Header({
               </div>
               <div>
                 <dt>Perfil de acesso</dt>
-                <dd>{perfil?.nome || 'Não informado'}</dd>
+                <dd>{perfil?.nomePerfil || 'Não informado'}</dd>
               </div>
               <div>
                 <dt>Área de atuação</dt>
@@ -81,11 +81,11 @@ function Header({
               </div>
               <div>
                 <dt>Situação</dt>
-                <dd>Sessão demonstrativa ativa</dd>
+                <dd>Conta ativa</dd>
               </div>
             </dl>
             <p className="perfil-modal-aviso">
-              Dados pessoais e descrições individuais não foram fornecidos nesta demonstração.
+              Os dados exibidos vêm do cadastro do usuário no sistema.
             </p>
             <div className="modal-acoes">
               <button className="modal-confirmar" onClick={onFecharPerfil} type="button">Fechar perfil</button>
