@@ -9,12 +9,7 @@ const SECRETARIA_SELECT = {
   descricao: true,
   ativo: true,
   createdAt: true,
-  gestores: {
-    select: {
-      gestor: { select: { id: true, nome: true, perfil: true } },
-    },
-  },
-  _count: { select: { desafios: true, gestores: true } },
+  _count: { select: { desafios: true } },
 };
 
 function mapDatabaseError(error) {
@@ -22,7 +17,7 @@ function mapDatabaseError(error) {
   if (error?.code === 'P2002') {
     return new DomainError(409, 'SECRETARIA_CONFLICT', 'Já existe uma secretaria com esses dados.');
   }
-  if (error?.code === 'P2025') {
+  if (error?.code === 'P2003' || error?.code === 'P2025') {
     return new DomainError(404, 'SECRETARIA_NOT_FOUND', 'Secretaria não encontrada.');
   }
   return new DomainError(503, 'SECRETARIA_UNAVAILABLE', 'Não foi possível acessar as secretarias.');
@@ -40,27 +35,24 @@ function ensureActor(actor) {
   }
 }
 
-function mapSecretaria(row, actor) {
-  const gestores = row.gestores
-    .map(({ gestor }) => gestor)
-    .filter((gestor) => actor.perfil === PERFIL_ADMINISTRADOR || gestor.id === actor.id);
-  return { ...row, gestores };
+function secretaryScope(actor) {
+  return actor.perfil === PERFIL_GESTOR
+    ? { desafios: { some: { criadoPor: actor.id } } }
+    : {};
 }
 
 export function createSecretariasService({ getPrisma = getPrismaClient } = {}) {
   async function list(actor, { page, pageSize, search, ativo }) {
     ensureActor(actor);
     const where = {
-      ...(actor.perfil === PERFIL_GESTOR
-        ? { gestores: { some: { gestorId: actor.id } } }
-        : {}),
+      ...secretaryScope(actor),
       ...(search ? { nome: { contains: search, mode: 'insensitive' } } : {}),
       ...(typeof ativo === 'boolean' ? { ativo } : {}),
     };
 
     try {
       const prisma = await getPrisma();
-      const [rows, total] = await Promise.all([
+      const [secretarias, total] = await Promise.all([
         prisma.secretaria.findMany({
           where,
           select: SECRETARIA_SELECT,
@@ -71,27 +63,25 @@ export function createSecretariasService({ getPrisma = getPrismaClient } = {}) {
         prisma.secretaria.count({ where }),
       ]);
       return {
-        secretarias: rows.map((row) => mapSecretaria(row, actor)),
+        secretarias,
         pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
       };
     } catch (error) {
+      console.error('[secretarias.list] Falha ao consultar secretarias no Prisma.', error);
       throw mapDatabaseError(error);
     }
   }
 
   async function getById(actor, id) {
     ensureActor(actor);
-    const where = {
-      id,
-      ...(actor.perfil === PERFIL_GESTOR
-        ? { gestores: { some: { gestorId: actor.id } } }
-        : {}),
-    };
     try {
       const prisma = await getPrisma();
-      const row = await prisma.secretaria.findFirst({ where, select: SECRETARIA_SELECT });
-      if (!row) throw new DomainError(404, 'SECRETARIA_NOT_FOUND', 'Secretaria não encontrada.');
-      return mapSecretaria(row, actor);
+      const secretaria = await prisma.secretaria.findFirst({
+        where: { id, ...secretaryScope(actor) },
+        select: SECRETARIA_SELECT,
+      });
+      if (!secretaria) throw new DomainError(404, 'SECRETARIA_NOT_FOUND', 'Secretaria não encontrada.');
+      return secretaria;
     } catch (error) {
       throw mapDatabaseError(error);
     }
@@ -101,11 +91,7 @@ export function createSecretariasService({ getPrisma = getPrismaClient } = {}) {
     assertAdministrator(actor);
     try {
       const prisma = await getPrisma();
-      const row = await prisma.secretaria.create({
-        data: payload,
-        select: SECRETARIA_SELECT,
-      });
-      return mapSecretaria(row, actor);
+      return await prisma.secretaria.create({ data: payload, select: SECRETARIA_SELECT });
     } catch (error) {
       throw mapDatabaseError(error);
     }
@@ -115,12 +101,7 @@ export function createSecretariasService({ getPrisma = getPrismaClient } = {}) {
     assertAdministrator(actor);
     try {
       const prisma = await getPrisma();
-      const row = await prisma.secretaria.update({
-        where: { id },
-        data: payload,
-        select: SECRETARIA_SELECT,
-      });
-      return mapSecretaria(row, actor);
+      return await prisma.secretaria.update({ where: { id }, data: payload, select: SECRETARIA_SELECT });
     } catch (error) {
       throw mapDatabaseError(error);
     }
@@ -131,41 +112,7 @@ export function createSecretariasService({ getPrisma = getPrismaClient } = {}) {
     return update(actor, id, { ativo });
   }
 
-  async function addManager(actor, secretariaId, gestorId) {
-    assertAdministrator(actor);
-    try {
-      const prisma = await getPrisma();
-      const gestor = await prisma.usuario.findUnique({
-        where: { id: gestorId },
-        select: { id: true, perfil: true, ativo: true },
-      });
-      if (!gestor || gestor.perfil !== PERFIL_GESTOR || !gestor.ativo) {
-        throw new DomainError(400, 'INVALID_SECRETARIA_MANAGER', 'Selecione um gestor ativo do sistema.');
-      }
-
-      await prisma.secretariaGestor.create({
-        data: { secretariaId, gestorId },
-      });
-      return getById(actor, secretariaId);
-    } catch (error) {
-      throw mapDatabaseError(error);
-    }
-  }
-
-  async function removeManager(actor, secretariaId, gestorId) {
-    assertAdministrator(actor);
-    try {
-      const prisma = await getPrisma();
-      await prisma.secretariaGestor.delete({
-        where: { secretariaId_gestorId: { secretariaId, gestorId } },
-      });
-      return getById(actor, secretariaId);
-    } catch (error) {
-      throw mapDatabaseError(error);
-    }
-  }
-
-  return Object.freeze({ addManager, create, getById, list, removeManager, update, updateStatus });
+  return Object.freeze({ create, getById, list, update, updateStatus });
 }
 
 export const secretariasService = createSecretariasService();

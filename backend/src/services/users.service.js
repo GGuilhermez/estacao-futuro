@@ -258,13 +258,22 @@ export function createUsersService({
 
   async function update(id, payload) {
     const supabase = getAdminClient(getSupabaseAdmin);
-    const identity = await getAuthIdentity(supabase, id);
     let prisma;
+    let existingBeforeAuth;
     try {
       prisma = await getPrisma();
+      existingBeforeAuth = await prisma.usuario.findUnique({
+        where: { id },
+        select: { id: true },
+      });
     } catch (error) {
       throw normalizeDatabaseError(error);
     }
+    if (!existingBeforeAuth) {
+      throw new UserManagementError(404, 'USER_NOT_FOUND', 'Usuário não encontrado.');
+    }
+
+    const identity = await getAuthIdentity(supabase, id);
 
     try {
       const usuario = await prisma.$transaction(async (transaction) => {

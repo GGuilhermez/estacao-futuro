@@ -3,14 +3,11 @@ import { useAuth } from '../auth/useAuth';
 import { DomainDialog, DomainEmpty, DomainNotice, DomainPage, DomainPagination, DomainStatus } from '../components/domain/DomainUi';
 import { useDomainApi } from '../components/domain/domain-utils';
 import {
-  atribuirGestorSecretaria,
   atualizarSecretaria,
   atualizarStatusSecretaria,
   criarSecretaria,
   listarSecretarias,
-  removerGestorSecretaria,
 } from '../services/secretariaService';
-import { listarUsuarios } from '../services/usuarioService';
 
 const TAMANHO_PAGINA = 20;
 
@@ -19,7 +16,6 @@ function Secretarias() {
   const request = useDomainApi();
   const administrador = perfil?.perfilCodigo === 'ADMINISTRADOR';
   const [secretarias, setSecretarias] = useState([]);
-  const [gestoresDisponiveis, setGestoresDisponiveis] = useState([]);
   const [pagina, setPagina] = useState(1);
   const [totalPaginas, setTotalPaginas] = useState(0);
   const [busca, setBusca] = useState('');
@@ -29,7 +25,7 @@ function Secretarias() {
   const [erro, setErro] = useState('');
   const [sucesso, setSucesso] = useState('');
   const [formulario, setFormulario] = useState(null);
-  const [gestorSelecionado, setGestorSelecionado] = useState({});
+  const [erroFormulario, setErroFormulario] = useState('');
   const [operacao, setOperacao] = useState('');
 
   const recarregar = useCallback(() => setAtualizacao((valor) => valor + 1), []);
@@ -43,12 +39,18 @@ function Secretarias() {
         const data = await request(listarSecretarias({
           page: pagina,
           pageSize: TAMANHO_PAGINA,
-          search: busca,
+          search: busca.trim(),
           ativo,
         }));
         if (!active) return;
+        const total = data.pagination?.totalPages || 0;
+        const ultimaPagina = Math.max(1, total);
+        if (pagina > ultimaPagina) {
+          setPagina(ultimaPagina);
+          return;
+        }
         setSecretarias(Array.isArray(data.secretarias) ? data.secretarias : []);
-        setTotalPaginas(data.pagination?.totalPages || 0);
+        setTotalPaginas(total);
       } catch (error) {
         if (active) setErro(error.message);
       } finally {
@@ -59,23 +61,8 @@ function Secretarias() {
     return () => { active = false; };
   }, [ativo, atualizacao, busca, pagina, request]);
 
-  useEffect(() => {
-    let active = true;
-    if (!administrador) return () => { active = false; };
-    async function carregarGestores() {
-      try {
-        const data = await request(listarUsuarios({ page: 1, pageSize: 100, perfil: 'GESTOR', ativo: 'true' }));
-        if (active) setGestoresDisponiveis(data.usuarios || []);
-      } catch (error) {
-        if (active) setErro(error.message);
-      }
-    }
-    void carregarGestores();
-    return () => { active = false; };
-  }, [administrador, atualizacao, request]);
-
   function abrirFormulario(secretaria = null) {
-    setErro('');
+    setErroFormulario('');
     setFormulario({
       id: secretaria?.id || null,
       valores: {
@@ -85,26 +72,43 @@ function Secretarias() {
     });
   }
 
+  function fecharFormulario() {
+    setFormulario(null);
+    setErroFormulario('');
+  }
+
   function alterarFormulario(campo, valor) {
     setFormulario((atual) => ({ ...atual, valores: { ...atual.valores, [campo]: valor } }));
   }
 
   async function salvar(event) {
     event.preventDefault();
+    if (!formulario) return;
+
+    const payload = {
+      nome: String(formulario.valores.nome || '').trim(),
+      descricao: String(formulario.valores.descricao || '').trim() || null,
+    };
+    if (!payload.nome) {
+      setErroFormulario('Informe o nome da secretaria.');
+      return;
+    }
+
     setOperacao('salvar');
     setErro('');
+    setErroFormulario('');
     setSucesso('');
     try {
-      const resultado = formulario.id
-        ? await request(atualizarSecretaria(formulario.id, formulario.valores))
-        : await request(criarSecretaria(formulario.valores));
+      if (formulario.id) {
+        await request(atualizarSecretaria(formulario.id, payload));
+      } else {
+        await request(criarSecretaria(payload));
+      }
       setFormulario(null);
       setSucesso(formulario.id ? 'Secretaria atualizada.' : 'Secretaria cadastrada.');
-      setSecretarias((atual) => atual.map((item) =>
-        item.id === resultado.secretaria?.id ? resultado.secretaria : item));
       recarregar();
     } catch (error) {
-      setErro(error.message);
+      setErroFormulario(error.message);
     } finally {
       setOperacao('');
     }
@@ -125,46 +129,10 @@ function Secretarias() {
     }
   }
 
-  async function atribuirGestor(secretaria) {
-    const usuarioId = gestorSelecionado[secretaria.id];
-    if (!usuarioId) {
-      setErro('Selecione um Gestor para atribuir à secretaria.');
-      return;
-    }
-    setOperacao(secretaria.id);
-    setErro('');
-    setSucesso('');
-    try {
-      await request(atribuirGestorSecretaria(secretaria.id, usuarioId));
-      setSucesso('Gestor vinculado à secretaria.');
-      setGestorSelecionado((atual) => ({ ...atual, [secretaria.id]: '' }));
-      recarregar();
-    } catch (error) {
-      setErro(error.message);
-    } finally {
-      setOperacao('');
-    }
-  }
-
-  async function removerGestor(secretaria, gestor) {
-    setOperacao(`${secretaria.id}:${gestor.id}`);
-    setErro('');
-    setSucesso('');
-    try {
-      await request(removerGestorSecretaria(secretaria.id, gestor.id));
-      setSucesso('Vínculo do Gestor removido.');
-      recarregar();
-    } catch (error) {
-      setErro(error.message);
-    } finally {
-      setOperacao('');
-    }
-  }
-
   return (
     <DomainPage
       actions={administrador && <button className="domain-button" onClick={() => abrirFormulario()} type="button">+ Nova secretaria</button>}
-      description="Organize as secretarias responsáveis e seus vínculos autorizados."
+      description="Organize as secretarias responsáveis pelos desafios institucionais."
       eyebrow="GESTÃO INSTITUCIONAL"
       title="Secretarias"
     >
@@ -174,6 +142,7 @@ function Secretarias() {
         <div className="domain-filters">
           <input
             aria-label="Buscar secretarias"
+            maxLength={150}
             onChange={(event) => { setBusca(event.target.value); setPagina(1); }}
             placeholder="Buscar por nome"
             type="search"
@@ -201,27 +170,7 @@ function Secretarias() {
                   </div>
                   <div className="domain-card-meta">
                     <span>{secretaria._count?.desafios || 0} desafio(s)</span>
-                    <span>{secretaria.gestores?.length || 0} Gestor(es) vinculado(s)</span>
                   </div>
-                  {secretaria.gestores?.length > 0 && (
-                    <div className="domain-inline-list" aria-label="Gestores vinculados">
-                      {secretaria.gestores.map((gestor) => (
-                        <div className="domain-inline-list-item" key={gestor.id}>
-                          <span>{gestor.nome} · {gestor.perfil}</span>
-                          {administrador && (
-                            <button
-                              className="domain-button danger"
-                              disabled={Boolean(operacao)}
-                              onClick={() => void removerGestor(secretaria, gestor)}
-                              type="button"
-                            >
-                              Remover vínculo
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
                   {administrador && (
                     <div className="domain-actions">
                       <button className="secondary" onClick={() => abrirFormulario(secretaria)} type="button">Editar</button>
@@ -233,38 +182,19 @@ function Secretarias() {
                       >
                         {secretaria.ativo ? 'Desativar' : 'Ativar'}
                       </button>
-                      <div className="domain-inline-form">
-                        <select
-                          aria-label={`Selecionar Gestor para ${secretaria.nome}`}
-                          onChange={(event) => setGestorSelecionado((atual) => ({ ...atual, [secretaria.id]: event.target.value }))}
-                          value={gestorSelecionado[secretaria.id] || ''}
-                        >
-                          <option value="">Selecionar Gestor</option>
-                          {gestoresDisponiveis
-                            .filter((gestor) => !secretaria.gestores?.some((vinculo) => vinculo.id === gestor.id))
-                            .map((gestor) => <option key={gestor.id} value={gestor.id}>{gestor.nome}</option>)}
-                        </select>
-                        <button
-                          disabled={Boolean(operacao) || !gestorSelecionado[secretaria.id]}
-                          onClick={() => void atribuirGestor(secretaria)}
-                          type="button"
-                        >
-                          Vincular Gestor
-                        </button>
-                      </div>
                     </div>
                   )}
                 </article>
               ))}
             </div>
-          ) : <DomainEmpty>{administrador ? 'Cadastre a primeira secretaria para iniciar a gestão.' : 'Nenhuma secretaria está vinculada ao seu perfil.'}</DomainEmpty>
+          ) : <DomainEmpty>{administrador ? 'Cadastre a primeira secretaria para iniciar a gestão.' : 'Nenhuma secretaria está no escopo dos seus desafios.'}</DomainEmpty>
         )}
         <DomainPagination page={pagina} totalPages={totalPaginas} onChange={setPagina} />
       </section>
 
       {formulario && (
         <DomainDialog
-          onClose={() => setFormulario(null)}
+          onClose={fecharFormulario}
           title={formulario.id ? 'Editar secretaria' : 'Cadastrar secretaria'}
         >
           <form className="domain-form" onSubmit={(event) => void salvar(event)}>
@@ -276,9 +206,9 @@ function Secretarias() {
               Descrição
               <textarea maxLength="5000" onChange={(event) => alterarFormulario('descricao', event.target.value)} rows="4" value={formulario.valores.descricao} />
             </label>
-            <DomainNotice>{erro}</DomainNotice>
+            <DomainNotice>{erroFormulario}</DomainNotice>
             <div className="domain-actions">
-              <button className="secondary" onClick={() => setFormulario(null)} type="button">Cancelar</button>
+              <button className="secondary" onClick={fecharFormulario} type="button">Cancelar</button>
               <button disabled={operacao === 'salvar'} type="submit">{operacao === 'salvar' ? 'Salvando...' : 'Salvar'}</button>
             </div>
           </form>

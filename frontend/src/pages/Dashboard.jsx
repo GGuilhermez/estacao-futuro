@@ -1,9 +1,15 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
-import { useWorkspace } from '../workflow/workspaceContext';
-import { aguardaPrazo, calcularProgressoProjeto, normalizar } from '../workflow/workspace';
+import { useDomainApi } from '../components/domain/domain-utils';
+import { listarAvaliacoes } from '../services/avaliacaoService';
+import { listarDesafios } from '../services/desafioService';
+import { listarEquipes } from '../services/equipeService';
+import { listarPropostas } from '../services/propostaService';
+import { listarProjetos, listarEtapas } from '../services/projetoService';
+import { consultarResumoDashboard } from '../services/dashboardService';
 
+const tamanhoPagina = 100;
 const rotas = {
   desafios: '/app/desafios',
   propostas: '/app/propostas',
@@ -12,202 +18,212 @@ const rotas = {
   equipes: '/app/equipes',
   etapas: '/app/etapas',
   entregas: '/app/entregas',
-  pessoas: '/app/pessoas',
   consultas: '/app/consultas',
 };
 
-function contar(registros, criterio) {
-  return registros.filter(criterio).length;
+const acoesPorPerfil = {
+  administrador: [
+    { texto: 'Revisar desafios', detalhe: 'Analisar demandas cadastradas', modulo: 'desafios' },
+    { texto: 'Avaliar propostas', detalhe: 'Consultar avaliações designadas', modulo: 'avaliacoes' },
+    { texto: 'Acompanhar projetos', detalhe: 'Consultar andamento e etapas', modulo: 'projetos' },
+  ],
+  representante: [
+    { texto: 'Cadastrar desafio', detalhe: 'Apresentar uma demanda pública', modulo: 'desafios' },
+    { texto: 'Acompanhar propostas', detalhe: 'Consultar propostas relacionadas', modulo: 'propostas' },
+    { texto: 'Ver projetos', detalhe: 'Acompanhar demandas do setor', modulo: 'projetos' },
+  ],
+  professor: [
+    { texto: 'Ver equipes', detalhe: 'Consultar equipes orientadas', modulo: 'equipes' },
+    { texto: 'Consultar avaliações', detalhe: 'Ver avaliações designadas', modulo: 'avaliacoes' },
+    { texto: 'Acompanhar projetos', detalhe: 'Ver etapas e prazos', modulo: 'projetos' },
+  ],
+  estudante: [
+    { texto: 'Consultar desafios', detalhe: 'Conhecer demandas disponíveis', modulo: 'desafios' },
+    { texto: 'Minhas propostas', detalhe: 'Acompanhar propostas da equipe', modulo: 'propostas' },
+    { texto: 'Minhas entregas', detalhe: 'Consultar etapas e prazos', modulo: 'entregas' },
+  ],
+};
+
+const saudacoes = {
+  administrador: 'Acompanhe revisões, avaliações e atividades institucionais.',
+  representante: 'Veja os desafios do seu setor e os projetos relacionados.',
+  professor: 'Acompanhe equipes orientadas, projetos e avaliações.',
+  estudante: 'Consulte suas equipes, propostas e próximos prazos.',
+};
+
+const indicadoresPorPerfil = {
+  administrador: [
+    ['desafios', 'Desafios', 'Desafios no escopo institucional'],
+    ['propostas', 'Propostas', 'Propostas disponíveis para consulta'],
+    ['projetos', 'Projetos', 'Projetos em acompanhamento'],
+    ['avaliacoes', 'Avaliações', 'Avaliações disponíveis no seu escopo'],
+  ],
+  representante: [
+    ['desafios', 'Desafios do setor', 'Desafios vinculados às secretarias permitidas'],
+    ['desafiosAbertos', 'Desafios publicados', 'Desafios abertos no escopo permitido'],
+    ['propostas', 'Propostas relacionadas', 'Propostas dos desafios acessíveis'],
+    ['projetos', 'Projetos relacionados', 'Projetos dos desafios acessíveis'],
+  ],
+  professor: [
+    ['equipes', 'Equipes orientadas', 'Equipes disponíveis para consulta'],
+    ['propostas', 'Propostas vinculadas', 'Propostas das equipes orientadas'],
+    ['projetos', 'Projetos acompanhados', 'Projetos relacionados às equipes'],
+    ['avaliacoes', 'Avaliações designadas', 'Avaliações disponíveis para sua conta'],
+  ],
+  estudante: [
+    ['desafios', 'Desafios públicos', 'Desafios abertos para consulta'],
+    ['equipes', 'Minha equipe', 'Equipes das quais você participa'],
+    ['propostas', 'Minhas propostas', 'Propostas das suas equipes'],
+    ['projetos', 'Projetos relacionados', 'Projetos das suas equipes'],
+  ],
+};
+
+function listaDa(resposta, chave) {
+  return resposta?.[chave] || [];
 }
 
-function corresponde(valor, termo) {
-  return normalizar(valor).includes(normalizar(termo));
+function tituloDe(registro) {
+  return registro?.titulo || registro?.nome || registro?.proposta?.titulo || 'Registro sem título';
 }
 
-function tituloRegistro(registro) {
-  return registro.titulo || registro.nome || registro.proposta || 'Registro sem título';
+function formatarData(valor, incluirHora = false) {
+  if (!valor) return 'Data não informada';
+  const dataSomente = !incluirHora && /^\d{4}-\d{2}-\d{2}/.test(String(valor));
+  const data = new Date(dataSomente ? `${String(valor).slice(0, 10)}T00:00:00` : valor);
+  if (Number.isNaN(data.getTime())) return String(valor);
+  return data.toLocaleString('pt-BR', incluirHora
+    ? { dateStyle: 'short', timeStyle: 'short' }
+    : { dateStyle: 'short' });
 }
 
-function formatarData(valor) {
-  if (!valor) return 'Prazo não informado';
-  const data = new Date(`${valor}T00:00:00`);
-  return Number.isNaN(data.getTime()) ? valor : data.toLocaleDateString('pt-BR');
+function formatarStatus(valor) {
+  return String(valor || 'Situação não informada').replaceAll('_', ' ').toLocaleLowerCase('pt-BR');
+}
+
+function hojeLocal() {
+  const hoje = new Date();
+  const mes = String(hoje.getMonth() + 1).padStart(2, '0');
+  const dia = String(hoje.getDate()).padStart(2, '0');
+  return `${hoje.getFullYear()}-${mes}-${dia}`;
 }
 
 function Dashboard() {
   const navigate = useNavigate();
+  const request = useDomainApi();
   const { perfil } = useAuth();
-  const { registros } = useWorkspace();
-  const nomeExibicao = perfil?.nome || 'Usuário autenticado';
   const papel = perfil?.id || 'estudante';
-  const dados = useMemo(() => {
-    const desafios = registros.desafios || [];
-    const propostas = registros.propostas || [];
-    const projetos = registros.projetos || [];
-    const equipes = registros.equipes || [];
-    const entregas = registros.entregas || [];
-    const etapas = registros.etapas || [];
-    const ehAdministrador = papel === 'administrador';
-    const ehRepresentante = papel === 'representante';
-    const ehProfessor = papel === 'professor';
-    const ehEstudante = papel === 'estudante';
-    const equipesDoPerfil = ehProfessor
-      ? equipes.filter((equipe) => corresponde(equipe.orientador, nomeExibicao))
-      : ehEstudante
-        ? equipes.filter((equipe) => corresponde(equipe.integrantes, nomeExibicao))
-        : equipes;
-    const projetosDoPerfil = ehProfessor
-      ? projetos.filter((projeto) => corresponde(projeto.orientador, nomeExibicao))
-      : ehRepresentante
-        ? perfil?.setor
-          ? projetos.filter((projeto) => desafios.some(
-            (desafio) =>
-              corresponde(desafio.setor, perfil.setor) &&
-              normalizar(desafio.titulo) === normalizar(projeto.desafio),
-            ))
-          : []
-        : ehEstudante
-          ? projetos.filter((projeto) => equipesDoPerfil.some(
-              (equipe) => normalizar(equipe.nome) === normalizar(projeto.equipe),
-            ))
-          : projetos;
-    const propostasDoPerfil = ehEstudante
-      ? propostas.filter((proposta) => equipesDoPerfil.some(
-          (equipe) => normalizar(equipe.nome) === normalizar(proposta.equipe),
-        ))
-      : propostas;
-    const entregasDoPerfil = ehProfessor
-      ? entregas.filter((entrega) => corresponde(entrega.avaliador, nomeExibicao))
-      : ehEstudante
-        ? entregas.filter((entrega) => corresponde(entrega.responsavel, nomeExibicao))
-        : entregas;
-    const desafiosDoPerfil = ehRepresentante && perfil?.setor
-      ? desafios.filter((desafio) => corresponde(desafio.setor, perfil.setor))
-      : ehRepresentante
-        ? []
-        : desafios;
-    const etapasDoPerfil = ehAdministrador
-      ? etapas
-      : etapas.filter((etapa) => projetosDoPerfil.some(
-          (projeto) => normalizar(projeto.titulo) === normalizar(etapa.projeto),
-        ));
-    const entregasDoPrazo = ehAdministrador
-      ? entregas
-      : ehProfessor || ehEstudante
-        ? entregasDoPerfil
-        : entregas.filter((entrega) => projetosDoPerfil.some(
-            (projeto) => normalizar(projeto.titulo) === normalizar(entrega.projeto),
-          ));
-    const datasVisiveis = [
-      ...etapasDoPerfil,
-      ...entregasDoPrazo,
-      ...(ehRepresentante ? desafiosDoPerfil : []),
-    ];
-    const datasFuturas = datasVisiveis
-      .filter((registro) => registro.prazo && aguardaPrazo(registro.status))
-      .sort((a, b) => a.prazo.localeCompare(b.prazo))
-      .slice(0, 4);
-    const atividades = Object.entries(registros)
-      .flatMap(([modulo, lista]) => lista.map((registro) => ({ ...registro, modulo })))
-      .sort((a, b) => String(b.atualizadoEm || '').localeCompare(String(a.atualizadoEm || '')))
-      .slice(0, 5);
+  const [dados, setDados] = useState(null);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState('');
 
-    let indicadores;
-    if (ehAdministrador) {
-      indicadores = [
-        { titulo: 'Desafios aguardando revisão', valor: contar(desafios, (item) => normalizar(item.status) === 'aguardando revisao'), rota: 'desafios' },
-        { titulo: 'Propostas para avaliar', valor: contar(propostas, (item) => ['submetida', 'em avaliacao'].includes(normalizar(item.status))), rota: 'propostas' },
-        { titulo: 'Projetos em acompanhamento', valor: contar(projetos, (item) => normalizar(item.status) === 'em acompanhamento'), rota: 'projetos' },
-        { titulo: 'Etapas e entregas pendentes', valor: contar([...etapas, ...entregas], (item) => ['pendente', 'necessita de correcao'].includes(normalizar(item.status))), rota: 'entregas' },
+  useEffect(() => {
+    let ativo = true;
+    async function carregar() {
+      setCarregando(true);
+      setErro('');
+      const consultas = [
+        ['resumo', consultarResumoDashboard()],
+        ['desafiosResposta', listarDesafios({ page: 1, pageSize: tamanhoPagina })],
+        ['propostasResposta', listarPropostas({ page: 1, pageSize: tamanhoPagina })],
+        ['projetosResposta', listarProjetos({ page: 1, pageSize: tamanhoPagina })],
       ];
-    } else if (ehRepresentante) {
-      indicadores = [
-        {
-          titulo: 'Desafios do setor',
-          valor: desafiosDoPerfil.length,
-          detalhe: perfil?.setor ? 'Registros do setor informado' : 'Setor não informado no perfil',
-          rota: 'desafios',
-        },
-        { titulo: 'Desafios publicados', valor: contar(desafiosDoPerfil, (item) => normalizar(item.status) === 'publicado'), rota: 'desafios' },
-        { titulo: 'Projetos relacionados', valor: projetosDoPerfil.length, rota: 'projetos' },
-        { titulo: 'Próximos prazos', valor: datasFuturas.length, rota: 'consultas' },
-      ];
-    } else if (ehProfessor) {
-      indicadores = [
-        { titulo: 'Equipes orientadas', valor: equipesDoPerfil.length, rota: 'equipes' },
-        { titulo: 'Projetos acompanhados', valor: projetosDoPerfil.length, rota: 'projetos' },
-        { titulo: 'Entregas para avaliar', valor: contar(entregasDoPerfil, (item) => ['entregue', 'em avaliacao'].includes(normalizar(item.status))), rota: 'entregas' },
-        { titulo: 'Correções solicitadas', valor: contar(entregasDoPerfil, (item) => normalizar(item.status) === 'necessita de correcao'), rota: 'entregas' },
-      ];
-    } else {
-      indicadores = [
-        { titulo: 'Minha equipe', valor: equipesDoPerfil.length, rota: 'equipes' },
-        { titulo: 'Minhas propostas', valor: propostasDoPerfil.length, rota: 'propostas' },
-        { titulo: 'Projetos relacionados', valor: projetosDoPerfil.length, rota: 'projetos' },
-        { titulo: 'Entregas pendentes', valor: contar(entregasDoPerfil, (item) => ['pendente', 'necessita de correcao'].includes(normalizar(item.status))), rota: 'entregas' },
-      ];
+      if (papel !== 'representante') {
+        consultas.push(['avaliacoesResposta', listarAvaliacoes({ page: 1, pageSize: tamanhoPagina })]);
+      }
+      if (papel === 'representante') {
+        consultas.push(['desafiosAbertosResposta', listarDesafios({ page: 1, pageSize: 1, status: 'ABERTO' })]);
+      }
+      if (papel !== 'representante') {
+        consultas.push(['equipesResposta', listarEquipes({ page: 1, pageSize: tamanhoPagina })]);
+      }
+      const resultados = await Promise.all(consultas.map(async ([chave, chamada]) => {
+        try {
+          return [chave, await request(chamada), null];
+        } catch (error) {
+          return [chave, null, error.message];
+        }
+      }));
+      if (!ativo) return;
+      const respostas = Object.fromEntries(resultados.map(([chave, resposta, falha]) => [chave, { resposta, falha }]));
+      const resumo = respostas.resumo;
+      if (resumo?.falha) setErro(resumo.falha);
+      setDados(respostas);
+      setCarregando(false);
     }
+    void carregar();
+    return () => { ativo = false; };
+  }, [papel, request]);
 
-    return {
-      desafiosDoPerfil,
-      propostasDoPerfil,
-      projetosDoPerfil,
-      equipesDoPerfil,
-      entregasDoPerfil,
-      etapas,
-      indicadores,
-      datasFuturas,
-      atividades,
-    };
-  }, [nomeExibicao, papel, perfil, registros]);
+  const desafios = listaDa(dados?.desafiosResposta?.resposta, 'desafios');
+  const propostas = listaDa(dados?.propostasResposta?.resposta, 'propostas');
+  const projetos = listaDa(dados?.projetosResposta?.resposta, 'projetos');
+  const equipes = listaDa(dados?.equipesResposta?.resposta, 'equipes');
+  const avaliacoes = listaDa(dados?.avaliacoesResposta?.resposta, 'avaliacoes');
+  const quantitativos = dados?.resumo?.resposta?.quantitativos;
+  const falhaListagem = (chave) => dados?.[chave]?.falha;
 
-  const saudacoes = {
-    administrador: 'Acompanhe revisões, avaliações e atividades institucionais.',
-    representante: 'Veja os desafios do seu setor e os projetos relacionados.',
-    professor: 'Acompanhe equipes orientadas, projetos e entregas.',
-    estudante: 'Consulte suas equipes, propostas e próximos prazos.',
-  };
-  const acoes = {
-    administrador: [
-      { texto: 'Revisar desafios', detalhe: 'Analisar demandas cadastradas', modulo: 'desafios' },
-      { texto: 'Avaliar propostas', detalhe: 'Registrar critérios e resultados', modulo: 'avaliacoes' },
-      { texto: 'Acompanhar projetos', detalhe: 'Consultar andamento e etapas', modulo: 'projetos' },
-    ],
-    representante: [
-      { texto: 'Cadastrar desafio', detalhe: 'Apresentar uma demanda pública', modulo: 'desafios' },
-      { texto: 'Acompanhar propostas', detalhe: 'Consultar propostas relacionadas', modulo: 'propostas' },
-      { texto: 'Ver projetos', detalhe: 'Acompanhar demandas do setor', modulo: 'projetos' },
-    ],
-    professor: [
-      { texto: 'Ver equipes', detalhe: 'Consultar orientações', modulo: 'equipes' },
-      { texto: 'Avaliar entregas', detalhe: 'Registrar feedback acadêmico', modulo: 'entregas' },
-      { texto: 'Acompanhar projetos', detalhe: 'Ver etapas e prazos', modulo: 'projetos' },
-    ],
-    estudante: [
-      { texto: 'Consultar desafios', detalhe: 'Conhecer demandas disponíveis', modulo: 'desafios' },
-      { texto: 'Minhas propostas', detalhe: 'Preparar e acompanhar propostas', modulo: 'propostas' },
-      { texto: 'Minhas entregas', detalhe: 'Consultar tarefas e prazos', modulo: 'entregas' },
-    ],
-  };
-  const resultadosPropostas = dados.propostasDoPerfil.filter((proposta) =>
-    ['aprovada', 'reprovada', 'necessita de ajustes'].includes(normalizar(proposta.status)),
-  );
+  const projetosVisiveis = useMemo(() => projetos.slice(0, 4), [projetos]);
+  const projetoIds = useMemo(() => projetosVisiveis.map((projeto) => projeto.id), [projetosVisiveis]);
+  const [etapasPorProjeto, setEtapasPorProjeto] = useState({});
+
+  useEffect(() => {
+    let ativo = true;
+    async function carregarEtapas() {
+      const resultados = await Promise.all(projetoIds.map(async (projetoId) => {
+        try {
+          const resposta = await request(listarEtapas(projetoId));
+          return [projetoId, resposta.etapas || []];
+        } catch {
+          return [projetoId, null];
+        }
+      }));
+      if (ativo) setEtapasPorProjeto(Object.fromEntries(resultados));
+    }
+    void carregarEtapas();
+    return () => { ativo = false; };
+  }, [projetoIds, request]);
+
+  const atividades = useMemo(() => {
+    const fontes = [
+      ['Desafio', desafios], ['Equipe', equipes], ['Proposta', propostas],
+      ['Projeto', projetos], ['Avaliação', avaliacoes],
+    ];
+    return fontes.flatMap(([tipo, registros]) => registros.map((registro) => ({
+      id: `${tipo}-${registro.id}`,
+      tipo,
+      titulo: tituloDe(registro),
+      status: registro.status || registro.resultado,
+      data: registro.updatedAt || registro.createdAt || registro.dataAvaliacao,
+    })).filter((item) => item.data))
+      .sort((a, b) => new Date(b.data) - new Date(a.data))
+      .slice(0, 5);
+  }, [desafios, equipes, propostas, projetos, avaliacoes]);
+
+  const prazos = useMemo(() => Object.entries(etapasPorProjeto).flatMap(([projetoId, etapas]) =>
+    (etapas || []).filter((etapa) => etapa.dataPrazo && String(etapa.dataPrazo).slice(0, 10) >= hojeLocal() && !['CONCLUIDA', 'CANCELADA'].includes(etapa.status))
+      .map((etapa) => ({ ...etapa, projetoId })))
+    .sort((a, b) => String(a.dataPrazo).localeCompare(String(b.dataPrazo)))
+    .slice(0, 4), [etapasPorProjeto]);
+
+  const projetosPorId = useMemo(() => new Map(projetos.map((projeto) => [projeto.id, projeto])), [projetos]);
+  const acoes = acoesPorPerfil[papel] || acoesPorPerfil.estudante;
+  const indicadores = indicadoresPorPerfil[papel] || indicadoresPorPerfil.estudante;
+  const desafiosVisiveis = desafios.slice(0, 4);
+  const equipesVisiveis = equipes.slice(0, 4);
+  const resultadosPropostas = propostas.filter((proposta) =>
+    ['APROVADA', 'REPROVADA', 'NECESSITA_AJUSTES'].includes(proposta.status));
 
   return (
-    <div className="dashboard">
+    <main className="dashboard">
       <section className="dashboard-boasvindas">
         <div className="boasvindas-texto">
-          <span className="dashboard-etiqueta">VISÃO GERAL · DEMONSTRAÇÃO</span>
-          <h2>Olá, {nomeExibicao.split(' ')[0]}!</h2>
-          <p>
-            {papel === 'representante' && !perfil?.setor
-              ? 'O cadastro não informa um setor; os registros serão filtrados quando esse dado estiver disponível.'
-              : saudacoes[papel] || saudacoes.estudante}
-          </p>
+          <span className="dashboard-etiqueta">VISÃO GERAL</span>
+          <h2>Olá, {perfil?.nome?.split(' ')[0] || 'usuário'}!</h2>
+          <p>{saudacoes[papel] || saudacoes.estudante}</p>
         </div>
         <div className="dashboard-acoes">
-          <button className="dashboard-botao-primario" onClick={() => navigate(rotas[acoes[papel]?.[0]?.modulo || 'desafios'])} type="button">
-            {acoes[papel]?.[0]?.texto || 'Acessar módulos'} <span aria-hidden="true">→</span>
+          <button className="dashboard-botao-primario" onClick={() => navigate(rotas[acoes[0].modulo])} type="button">
+            {acoes[0].texto} <span aria-hidden="true">→</span>
           </button>
           <button className="dashboard-botao-secundario" onClick={() => navigate(papel === 'estudante' ? rotas.propostas : rotas.consultas)} type="button">
             {papel === 'estudante' ? 'Consultar propostas' : 'Consultar registros'}
@@ -215,159 +231,104 @@ function Dashboard() {
         </div>
       </section>
 
-      <section aria-label="Indicadores do perfil" className="indicadores">
-        {dados.indicadores.map((item) => (
-          <button className="indicador-card" key={item.titulo} onClick={() => navigate(rotas[item.rota])} type="button">
-            <div className="indicador-topo">
-              <span>{item.titulo}</span>
-              <span aria-hidden="true">↗</span>
-            </div>
-            <strong className="indicador-valor">{item.valor}</strong>
-            <small className="indicador-detalhe">{item.detalhe || 'Derivado dos registros desta sessão'}</small>
-          </button>
-        ))}
-      </section>
+      {erro && <p className="domain-notice domain-notice-error" role="alert">{erro}</p>}
+      {carregando && <p role="status">Carregando informações do painel...</p>}
 
-      <section className="dashboard-grid">
-        <article className="painel painel-analitico">
-          <div className="painel-cabecalho">
-            <h3>Progresso dos projetos</h3>
-            <button className="painel-link painel-link-borda" onClick={() => navigate('/app/projetos')} type="button">Ver projetos</button>
-          </div>
-          {dados.projetosDoPerfil.length === 0 ? (
-            <div className="painel-vazio">
-              <span aria-hidden="true">▦</span>
-              <strong>Nenhum projeto relacionado</strong>
-              <p>O progresso será calculado quando houver projetos e etapas cadastrados nesta prévia.</p>
-            </div>
-          ) : (
-            <div className="dashboard-projetos">
-              {dados.projetosDoPerfil.slice(0, 4).map((projeto) => {
-                const progresso = calcularProgressoProjeto(projeto, dados.etapas);
-                return (
-                  <button className="dashboard-projeto" key={projeto.id} onClick={() => navigate('/app/projetos')} type="button">
-                    <span className="dashboard-projeto-cabecalho">
-                      <strong>{tituloRegistro(projeto)}</strong>
-                      <small>{projeto.status || 'Situação não informada'}</small>
-                    </span>
-                    <span className="projeto-progresso-trilha" aria-hidden="true">
-                      <span style={{ width: `${progresso.percentual || 0}%` }} />
-                    </span>
-                    <span className="dashboard-projeto-resumo">
-                      {progresso.total
-                        ? `${progresso.concluidas} de ${progresso.total} etapas concluídas · ${progresso.percentual}%`
-                        : 'Sem etapas registradas'}
-                      {projeto.prazo && ` · prazo ${formatarData(projeto.prazo)}`}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </article>
-
-        <article className="painel painel-pendencias">
-          <div className="painel-cabecalho">
-            <h3>Próximas ações</h3>
-          </div>
-          <div className="passos-lista">
-            {(acoes[papel] || acoes.estudante).map((acao, indice) => (
-              <button key={acao.modulo} onClick={() => navigate(rotas[acao.modulo])} type="button">
-                <span>{String(indice + 1).padStart(2, '0')}</span>
-                <div>
-                  <strong>{acao.texto}</strong>
-                  <small>{acao.detalhe}</small>
-                </div>
-                <b aria-hidden="true">›</b>
+      {!carregando && (
+        <>
+          <section aria-label="Indicadores do perfil" className="indicadores">
+            {indicadores.map(([chave, titulo, detalhe]) => (
+              <button className="indicador-card" key={chave} onClick={() => navigate(rotas[chave])} type="button">
+                <div className="indicador-topo"><span>{titulo}</span><span aria-hidden="true">↗</span></div>
+                <strong className="indicador-valor">{chave === 'desafiosAbertos'
+                  ? dados?.desafiosAbertosResposta?.resposta?.pagination?.total ?? '—'
+                  : quantitativos ? quantitativos[chave] : '—'}</strong>
+                <small className="indicador-detalhe">{detalhe}</small>
               </button>
             ))}
-          </div>
-        </article>
+          </section>
 
-        <article className="painel painel-equipes">
-          <div className="painel-cabecalho">
-            <h3>{papel === 'estudante' ? 'Minha equipe' : 'Equipes relacionadas'}</h3>
-            <button className="painel-link painel-link-borda" onClick={() => navigate('/app/equipes')} type="button">Ver equipes</button>
-          </div>
-          {dados.equipesDoPerfil.length === 0 ? (
-            <div className="painel-vazio painel-vazio-pequeno">
-              <span aria-hidden="true">♧</span>
-              <strong>Nenhuma equipe vinculada</strong>
-              <p>Os vínculos serão exibidos quando forem informados nos registros da prévia.</p>
-            </div>
-          ) : (
-            <div className="dashboard-lista-relacionada">
-              {dados.equipesDoPerfil.slice(0, 4).map((equipe) => (
-                <button key={equipe.id} onClick={() => navigate('/app/equipes')} type="button">
-                  <span className="modulo-pessoa-avatar" aria-hidden="true">{equipe.nome.slice(0, 2).toUpperCase()}</span>
-                  <span><strong>{equipe.nome}</strong><small>{equipe.curso || 'Curso não informado'} · Orientador: {equipe.orientador || 'Não informado'}</small></span>
+          <section className={`dashboard-grid dashboard-grid-${papel}`}>
+            <article className="painel painel-analitico">
+              <div className="painel-cabecalho">
+                <h3>Resumo de desafios públicos</h3>
+                <button className="painel-link painel-link-borda" onClick={() => navigate(rotas.desafios)} type="button">Ver desafios</button>
+              </div>
+              {falhaListagem('desafiosResposta') ? <div className="painel-vazio"><strong>Não foi possível carregar os desafios</strong><p>{falhaListagem('desafiosResposta')}</p></div>
+                : desafiosVisiveis.length ? <div className="dashboard-projetos">{desafiosVisiveis.map((desafio) => (
+                  <button className="dashboard-projeto" key={desafio.id} onClick={() => navigate(rotas.desafios)} type="button">
+                    <span className="dashboard-projeto-cabecalho"><strong>{tituloDe(desafio)}</strong><small>{formatarStatus(desafio.status)}</small></span>
+                    <span className="dashboard-projeto-resumo">{desafio.secretaria?.nome || 'Secretaria não informada'}{desafio.dataEncerramento ? ` · encerra em ${formatarData(desafio.dataEncerramento)}` : ''}</span>
+                  </button>
+                ))}</div> : <div className="painel-vazio"><strong>Nenhum desafio disponível</strong><p>Os desafios visíveis para seu perfil aparecerão aqui.</p></div>}
+            </article>
+
+            <article className="painel painel-pendencias">
+              <div className="painel-cabecalho"><h3>Próximas ações</h3></div>
+              <div className="passos-lista">{acoes.map((acao, indice) => (
+                <button key={acao.modulo} onClick={() => navigate(rotas[acao.modulo])} type="button">
+                  <span>{String(indice + 1).padStart(2, '0')}</span><div><strong>{acao.texto}</strong><small>{acao.detalhe}</small></div><b aria-hidden="true">›</b>
                 </button>
-              ))}
-            </div>
-          )}
-          {papel === 'estudante' && (
-            <section className="dashboard-resultados">
-              <h4>Resultados das propostas</h4>
-              {resultadosPropostas.length === 0 ? (
-                <p>Nenhum resultado de avaliação disponível para as propostas vinculadas a esta equipe.</p>
-              ) : (
-                resultadosPropostas.map((proposta) => (
-                  <div key={proposta.id}>
-                    <strong>{tituloRegistro(proposta)}</strong>
-                    <span>{proposta.status}</span>
-                  </div>
-                ))
-              )}
-            </section>
-          )}
-        </article>
+              ))}</div>
+            </article>
 
-        <article className="painel painel-progresso">
-          <div className="painel-cabecalho">
-            <h3>Próximos prazos</h3>
-            <button className="painel-link painel-link-borda" onClick={() => navigate('/app/entregas')} type="button">Ver pendências</button>
-          </div>
-          {dados.datasFuturas.length === 0 ? (
-            <div className="painel-vazio painel-vazio-pequeno">
-              <span aria-hidden="true">◷</span>
-              <strong>Sem prazos informados</strong>
-              <p>Datas serão listadas quando forem registradas em etapas ou entregas.</p>
-            </div>
-          ) : (
-            <div className="dashboard-lista-prazos">
-              {dados.datasFuturas.map((registro) => (
-                <button key={registro.id} onClick={() => navigate(rotas[registro.projeto ? 'etapas' : 'entregas'])} type="button">
-                  <span className="dashboard-prazo-data">{formatarData(registro.prazo)}</span>
-                  <span><strong>{tituloRegistro(registro)}</strong><small>{registro.projeto || registro.status || 'Situação não informada'}</small></span>
+            {papel !== 'representante' && <article className="painel painel-equipes">
+              <div className="painel-cabecalho">
+                <h3>{papel === 'estudante' ? 'Minha equipe' : 'Equipes relacionadas'}</h3>
+                <button className="painel-link painel-link-borda" onClick={() => navigate(rotas.equipes)} type="button">Ver equipes</button>
+              </div>
+              {falhaListagem('equipesResposta') ? <div className="painel-vazio painel-vazio-pequeno"><strong>Não foi possível carregar as equipes</strong><p>{falhaListagem('equipesResposta')}</p></div>
+                : equipesVisiveis.length ? <div className="dashboard-lista-relacionada">{equipesVisiveis.map((equipe) => (
+                  <button key={equipe.id} onClick={() => navigate(rotas.equipes)} type="button">
+                    <span className="modulo-pessoa-avatar" aria-hidden="true">{equipe.nome?.slice(0, 2).toUpperCase() || 'EQ'}</span>
+                    <span><strong>{equipe.nome}</strong><small>{equipe.curso || 'Curso não informado'} · Orientador: {equipe.orientador?.nome || 'Não informado'}</small></span>
+                  </button>
+                ))}</div> : <div className="painel-vazio painel-vazio-pequeno"><strong>Nenhuma equipe vinculada</strong><p>As equipes disponíveis no seu escopo aparecerão aqui.</p></div>}
+              {papel === 'estudante' && <section className="dashboard-resultados">
+                <h4>Resultados das propostas</h4>
+                {resultadosPropostas.length ? resultadosPropostas.map((proposta) => <div key={proposta.id}><strong>{tituloDe(proposta)}</strong><span>{formatarStatus(proposta.status)}</span></div>)
+                  : <p>Nenhum resultado publicado disponível para as propostas vinculadas à sua equipe.</p>}
+              </section>}
+            </article>}
+
+            <article className="painel painel-projetos">
+              <div className="painel-cabecalho">
+                <h3>Resumo dos projetos</h3>
+                <button className="painel-link painel-link-borda" onClick={() => navigate(rotas.projetos)} type="button">Ver projetos</button>
+              </div>
+              {falhaListagem('projetosResposta') ? <div className="painel-vazio"><strong>Não foi possível carregar os projetos</strong><p>{falhaListagem('projetosResposta')}</p></div>
+                : projetosVisiveis.length ? <div className="dashboard-projetos">{projetosVisiveis.map((projeto) => {
+                  const etapas = etapasPorProjeto[projeto.id];
+                  const concluidas = etapas?.filter((etapa) => etapa.status === 'CONCLUIDA').length || 0;
+                  const percentual = etapas?.length ? Math.round((concluidas / etapas.length) * 100) : 0;
+                  return <button className="dashboard-projeto" key={projeto.id} onClick={() => navigate(rotas.projetos)} type="button">
+                    <span className="dashboard-projeto-cabecalho"><strong>{tituloDe(projeto)}</strong><small>{formatarStatus(projeto.status)}</small></span>
+                    <span className="projeto-progresso-trilha" aria-label={etapas?.length ? `${percentual}% das etapas concluídas` : 'Progresso indisponível'}><span style={{ width: `${percentual}%` }} /></span>
+                    <span className="dashboard-projeto-resumo">{etapas === undefined ? 'Carregando etapas...' : etapas === null ? 'Progresso indisponível' : etapas.length ? `${concluidas} de ${etapas.length} etapas concluídas · ${percentual}%` : 'Sem etapas registradas'}{projeto.dataConclusao ? ` · prazo ${formatarData(projeto.dataConclusao)}` : ''}</span>
+                  </button>;
+                })}</div> : <div className="painel-vazio"><strong>Nenhum projeto relacionado</strong><p>Os projetos disponíveis no seu escopo aparecerão aqui.</p></div>}
+            </article>
+
+            <article className="painel painel-progresso">
+              <div className="painel-cabecalho"><h3>Próximos prazos</h3><button className="painel-link painel-link-borda" onClick={() => navigate(rotas.etapas)} type="button">Ver etapas</button></div>
+              {prazos.length ? <div className="dashboard-lista-prazos">{prazos.map((etapa) => (
+                <button key={etapa.id} onClick={() => navigate(rotas.etapas)} type="button">
+                  <span className="dashboard-prazo-data">{formatarData(etapa.dataPrazo)}</span>
+                  <span><strong>{tituloDe(etapa)}</strong><small>{projetosPorId.get(etapa.projetoId)?.titulo || 'Projeto relacionado'}</small></span>
                 </button>
-              ))}
-            </div>
-          )}
-        </article>
+              ))}</div> : <div className="painel-vazio painel-vazio-pequeno"><strong>Sem prazos informados</strong><p>Os prazos de etapas disponíveis aparecerão aqui.</p></div>}
+            </article>
 
-        <article className="painel dashboard-atividade">
-          <div className="painel-cabecalho">
-            <h3>Atividades recentes</h3>
-          </div>
-          {dados.atividades.length === 0 ? (
-            <div className="painel-vazio painel-vazio-pequeno">
-              <span aria-hidden="true">◷</span>
-              <strong>Sem movimentações nesta sessão</strong>
-              <p>As atividades aparecerão após registros serem criados ou atualizados.</p>
-            </div>
-          ) : (
-            <ul className="dashboard-atividade-lista">
-              {dados.atividades.map((atividade) => (
-                <li key={atividade.id}>
-                  <span>{tituloRegistro(atividade)}</span>
-                  <small>{atividade.status || 'Atualizado'} · {new Date(atividade.atualizadoEm).toLocaleString('pt-BR')}</small>
-                </li>
-              ))}
-            </ul>
-          )}
-        </article>
-      </section>
-    </div>
+            <article className="painel dashboard-atividade">
+              <div className="painel-cabecalho"><h3>Atividades recentes</h3></div>
+              {atividades.length ? <ul className="dashboard-atividade-lista">{atividades.map((atividade) => (
+                <li key={atividade.id}><span>{atividade.tipo}: {atividade.titulo}</span><small>{formatarStatus(atividade.status)} · {formatarData(atividade.data, true)}</small></li>
+              ))}</ul> : <div className="painel-vazio painel-vazio-pequeno"><strong>Sem atividades disponíveis</strong><p>Não há registros com data de criação ou atualização para exibir.</p></div>}
+            </article>
+          </section>
+        </>
+      )}
+    </main>
   );
 }
 

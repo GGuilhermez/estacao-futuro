@@ -11,10 +11,10 @@ function criarErro(code, message) {
   return { data: null, error: { code, message }, status: null };
 }
 
-function erroDeConfiguracao(error) {
+function erroDeConfiguracao() {
   return criarErro(
-    error?.code || 'AUTH_PROVIDER_UNAVAILABLE',
-    error?.message || 'Não foi possível acessar o serviço de autenticação.',
+    'AUTH_PROVIDER_UNAVAILABLE',
+    'Não foi possível acessar o serviço de autenticação. Tente novamente mais tarde.',
   );
 }
 

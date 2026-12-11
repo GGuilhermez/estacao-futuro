@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost } from './api';
+import { apiGet, apiPatch, apiPost } from './api';
 
 const recursos = Object.freeze({
   usuarios: '/usuarios',
@@ -24,15 +24,10 @@ function atualizarStatusUsuario(id, ativo) {
   return apiPatch(`${recursos.usuarios}/${encodeURIComponent(id)}/status`, { ativo });
 }
 
-function excluirUsuario(id) {
-  return apiDelete(`${recursos.usuarios}/${encodeURIComponent(id)}`);
-}
-
 export {
   atualizarUsuario,
   atualizarStatusUsuario,
   buscarUsuarioPorId,
   criarUsuario,
-  excluirUsuario,
   listarUsuarios,
 };

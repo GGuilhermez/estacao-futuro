@@ -22,8 +22,9 @@ export function createDesafiosRouter({
   router.post('/:id/submeter-revisao', authorizeProfiles('GESTOR'), controller.submitForReview);
   router.post('/:id/publicar', administration, controller.publish);
   router.post('/:id/devolver', administration, controller.returnForChanges);
-  router.post('/:id/encerrar', managers, controller.close);
-  router.post('/:id/cancelar', managers, controller.cancel);
+  router.post('/:id/solicitar-decisao', authorizeProfiles('GESTOR'), controller.requestDecision);
+  router.post('/:id/encerrar', authorizeProfiles('ADMINISTRADOR'), controller.close);
+  router.post('/:id/cancelar', authorizeProfiles('ADMINISTRADOR'), controller.cancel);
 
   return router;
 }

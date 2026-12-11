@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost } from './api';
+import { apiGet, apiPatch, apiPost } from './api';
 
 const recursos = Object.freeze({
   projetos: '/projetos',
@@ -16,12 +16,8 @@ function criarProjeto(dados) {
   return apiPost(recursos.projetos, dados);
 }
 
-function atualizarProjeto(id, dados) {
-  return apiPatch(`${recursos.projetos}/${encodeURIComponent(id)}`, dados);
-}
-
-function excluirProjeto(id) {
-  return apiDelete(`${recursos.projetos}/${encodeURIComponent(id)}`);
+function atualizarSituacaoProjeto(id, status) {
+  return apiPatch(`${recursos.projetos}/${encodeURIComponent(id)}/status`, { status });
 }
 
 function listarEtapas(projetoId, parametros = {}) {
@@ -39,10 +35,9 @@ function listarEntregas(projetoId, parametros = {}) {
 }
 
 export {
-  atualizarProjeto,
   buscarProjetoPorId,
   criarProjeto,
-  excluirProjeto,
+  atualizarSituacaoProjeto,
   listarEntregas,
   listarEtapas,
   listarProjetos,

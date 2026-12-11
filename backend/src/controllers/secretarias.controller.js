@@ -1,7 +1,6 @@
 import {
   validateActivePayload,
   validateDomainId,
-  validateSecretaryManagerPayload,
   validateSecretariaPayload,
   validateSecretariaQuery,
 } from '../validations/domain.validation.js';
@@ -22,14 +21,6 @@ export function createSecretariasController(service) {
       try {
         const secretaria = await service.getById(request.user, validateDomainId(request.params.id));
         response.status(200).json({ secretaria });
-      } catch (error) {
-        next(error);
-      }
-    },
-    listManagers: async (request, response, next) => {
-      try {
-        const secretaria = await service.getById(request.user, validateDomainId(request.params.id));
-        response.status(200).json({ gestores: secretaria.gestores });
       } catch (error) {
         next(error);
       }
@@ -64,31 +55,6 @@ export function createSecretariasController(service) {
           request.user,
           validateDomainId(request.params.id),
           ativo,
-        );
-        response.status(200).json({ secretaria });
-      } catch (error) {
-        next(error);
-      }
-    },
-    addManager: async (request, response, next) => {
-      try {
-        const { usuarioId } = validateSecretaryManagerPayload(request.body);
-        const secretaria = await service.addManager(
-          request.user,
-          validateDomainId(request.params.id),
-          usuarioId,
-        );
-        response.status(201).json({ secretaria });
-      } catch (error) {
-        next(error);
-      }
-    },
-    removeManager: async (request, response, next) => {
-      try {
-        const secretaria = await service.removeManager(
-          request.user,
-          validateDomainId(request.params.id),
-          validateDomainId(request.params.usuarioId),
         );
         response.status(200).json({ secretaria });
       } catch (error) {

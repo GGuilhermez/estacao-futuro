@@ -1,5 +1,7 @@
 import {
   validateChallengePayload,
+  validateChallengeCancellationPayload,
+  validateChallengeDecisionRequestPayload,
   validateChallengeQuery,
   validateDomainId,
   validateReviewReturnPayload,
@@ -99,6 +101,19 @@ export function createDesafiosController(service) {
         const desafio = await service.cancel(
           request.user,
           validateDomainId(request.params.id),
+          validateChallengeCancellationPayload(request.body).justificativa,
+        );
+        response.status(200).json({ desafio });
+      } catch (error) {
+        next(error);
+      }
+    },
+    requestDecision: async (request, response, next) => {
+      try {
+        const desafio = await service.requestDecision(
+          request.user,
+          validateDomainId(request.params.id),
+          validateChallengeDecisionRequestPayload(request.body),
         );
         response.status(200).json({ desafio });
       } catch (error) {

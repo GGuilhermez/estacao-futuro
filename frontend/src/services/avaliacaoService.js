@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost } from './api';
+import { apiGet, apiPost } from './api';
 
 const recursos = Object.freeze({
   avaliacoes: '/avaliacoes',
@@ -8,34 +8,36 @@ function listarAvaliacoes(parametros = {}) {
   return apiGet(recursos.avaliacoes, parametros);
 }
 
-function buscarAvaliacaoPorId(id) {
-  return apiGet(`${recursos.avaliacoes}/${encodeURIComponent(id)}`);
+function listarCriteriosAvaliacao() {
+  return apiGet(`${recursos.avaliacoes}/criterios`);
 }
 
-function criarAvaliacao(dados) {
+function listarDesignacoes(parametros = {}) {
+  return apiGet(`${recursos.avaliacoes}/designacoes`, parametros);
+}
+
+function designarAvaliador(dados) {
+  return apiPost(`${recursos.avaliacoes}/designacoes`, dados);
+}
+
+function registrarAvaliacao(dados) {
   return apiPost(recursos.avaliacoes, dados);
 }
 
-function atualizarAvaliacao(id, dados) {
-  return apiPatch(`${recursos.avaliacoes}/${encodeURIComponent(id)}`, dados);
+function publicarResultado(avaliacaoId) {
+  return apiPost(`${recursos.avaliacoes}/${avaliacaoId}/publicar`, {});
 }
 
-function excluirAvaliacao(id) {
-  return apiDelete(`${recursos.avaliacoes}/${encodeURIComponent(id)}`);
-}
-
-function concluirAvaliacao(id, dados) {
-  return apiPost(
-    `${recursos.avaliacoes}/${encodeURIComponent(id)}/concluir`,
-    dados,
-  );
+function devolverAvaliacao(avaliacaoId, dados) {
+  return apiPost(`${recursos.avaliacoes}/${avaliacaoId}/devolver`, dados);
 }
 
 export {
-  atualizarAvaliacao,
-  buscarAvaliacaoPorId,
-  concluirAvaliacao,
-  criarAvaliacao,
-  excluirAvaliacao,
+  listarCriteriosAvaliacao,
+  listarDesignacoes,
   listarAvaliacoes,
+  designarAvaliador,
+  registrarAvaliacao,
+  publicarResultado,
+  devolverAvaliacao,
 };

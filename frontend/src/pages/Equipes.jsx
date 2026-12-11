@@ -33,6 +33,7 @@ function Equipes() {
   const [erro, setErro] = useState('');
   const [sucesso, setSucesso] = useState('');
   const [formulario, setFormulario] = useState(null);
+  const [erroFormulario, setErroFormulario] = useState('');
   const [alunosSelecionados, setAlunosSelecionados] = useState({});
   const [orientadoresSelecionados, setOrientadoresSelecionados] = useState({});
   const [operacao, setOperacao] = useState('');
@@ -48,11 +49,17 @@ function Equipes() {
         const data = await request(listarEquipes({
           page: pagina,
           pageSize: TAMANHO_PAGINA,
-          search: busca,
+          search: busca.trim(),
         }));
         if (!active) return;
+        const total = data.pagination?.totalPages || 0;
+        const ultimaPagina = Math.max(1, total);
+        if (pagina > ultimaPagina) {
+          setPagina(ultimaPagina);
+          return;
+        }
         setEquipes(data.equipes || []);
-        setTotalPaginas(data.pagination?.totalPages || 0);
+        setTotalPaginas(total);
       } catch (error) {
         if (active) setErro(error.message);
       } finally {
@@ -83,7 +90,7 @@ function Equipes() {
   }, [administrador, atualizacao, professor, request]);
 
   function abrirFormulario(equipe = null) {
-    setErro('');
+    setErroFormulario('');
     setFormulario({
       id: equipe?.id || null,
       valores: {
@@ -93,23 +100,40 @@ function Equipes() {
     });
   }
 
+  function fecharFormulario() {
+    setFormulario(null);
+    setErroFormulario('');
+  }
+
   function alterarFormulario(campo, valor) {
     setFormulario((atual) => ({ ...atual, valores: { ...atual.valores, [campo]: valor } }));
   }
 
   async function salvar(event) {
     event.preventDefault();
+    if (!formulario) return;
+
+    const payload = {
+      nome: String(formulario.valores.nome || '').trim(),
+      descricao: String(formulario.valores.descricao || '').trim() || null,
+    };
+    if (!payload.nome) {
+      setErroFormulario('Informe o nome da equipe.');
+      return;
+    }
+
     setOperacao('salvar');
     setErro('');
+    setErroFormulario('');
     setSucesso('');
     try {
-      if (formulario.id) await request(atualizarEquipe(formulario.id, formulario.valores));
-      else await request(criarEquipe(formulario.valores));
+      if (formulario.id) await request(atualizarEquipe(formulario.id, payload));
+      else await request(criarEquipe(payload));
       setFormulario(null);
       setSucesso(formulario.id ? 'Equipe atualizada.' : 'Equipe criada.');
       recarregar();
     } catch (error) {
-      setErro(error.message);
+      setErroFormulario(error.message);
     } finally {
       setOperacao('');
     }
@@ -163,6 +187,9 @@ function Equipes() {
     try {
       await request(atribuirOrientador(equipe.id, orientadorId));
       setSucesso('Professor orientador vinculado à equipe.');
+      if (administrador) {
+        setOrientadoresSelecionados((atual) => ({ ...atual, [equipe.id]: '' }));
+      }
       recarregar();
     } catch (error) {
       setErro(error.message);
@@ -186,17 +213,17 @@ function Equipes() {
       <DomainNotice kind="success">{sucesso}</DomainNotice>
       <section className="domain-panel">
         <div className="domain-filters">
-          <input aria-label="Buscar equipes" onChange={(event) => { setBusca(event.target.value); setPagina(1); }} placeholder="Buscar por nome da equipe" type="search" value={busca} />
+          <input aria-label="Buscar equipes" maxLength={150} onChange={(event) => { setBusca(event.target.value); setPagina(1); }} placeholder="Buscar por nome da equipe" type="search" value={busca} />
         </div>
         {carregando ? <p className="domain-loading" role="status">Carregando equipes...</p> : (
           equipes.length ? (
             <div className="domain-results">
               {equipes.map((equipe) => {
                 const integrantesAtivos = equipe.membros?.filter((item) => item.dataSaida === null) || [];
-                const podeSair = estudante && integrantesAtivos.some((item) => item.usuario.id === perfil.usuarioId);
-                const podeEditar = administrador || equipe.orientadorId === perfil.usuarioId || podeSair;
+                const podeSair = estudante && integrantesAtivos.some((item) => item.usuario.id === perfil?.usuarioId);
+                const podeEditar = administrador || equipe.orientadorId === perfil?.usuarioId || podeSair;
                 const podeOrientar = professor && !equipe.orientadorId;
-                const podeGerenciarMembros = administrador || (professor && equipe.orientadorId === perfil.usuarioId);
+                const podeGerenciarMembros = administrador || (professor && equipe.orientadorId === perfil?.usuarioId);
                 return (
                   <article className="domain-card" key={equipe.id}>
                     <div className="domain-card-header">
@@ -211,7 +238,7 @@ function Equipes() {
                       <span>{equipe._count?.propostas || 0} proposta(s)</span>
                     </div>
                     {podeEditar && <div className="domain-actions"><button className="secondary" onClick={() => abrirFormulario(equipe)} type="button">Editar equipe</button></div>}
-                    {equipe.orientadorId === perfil.usuarioId && professor && <span className="domain-status is-positive">Você orienta esta equipe</span>}
+                    {equipe.orientadorId === perfil?.usuarioId && professor && <span className="domain-status is-positive">Você orienta esta equipe</span>}
                     {podeOrientar && (
                       <div className="domain-actions">
                         <button disabled={Boolean(operacao)} onClick={() => void vincularOrientador(equipe)} type="button">Assumir orientação</button>
@@ -228,7 +255,6 @@ function Equipes() {
                           {professores.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}
                         </select>
                         <button disabled={Boolean(operacao) || !orientadoresSelecionados[equipe.id]} onClick={() => void vincularOrientador(equipe)} type="button">Atribuir orientador</button>
-                        {equipe.orientadorId && <button className="secondary" disabled={Boolean(operacao)} onClick={() => void request(atribuirOrientador(equipe.id, null)).then(recarregar).catch((error) => setErro(error.message))} type="button">Remover orientador</button>}
                       </div>
                     )}
                     <div>
@@ -238,14 +264,14 @@ function Equipes() {
                           {integrantesAtivos.map((membro) => (
                             <div className="domain-inline-list-item" key={membro.id}>
                               <span>{membro.usuario.nome} · {membro.usuario.perfil}</span>
-                              {(podeGerenciarMembros || membro.usuario.id === perfil.usuarioId) && (
+                              {(podeGerenciarMembros || membro.usuario.id === perfil?.usuarioId) && (
                                 <button
                                   className="domain-button danger"
                                   disabled={Boolean(operacao)}
                                   onClick={() => void retirarEstudante(equipe, membro.usuario.id)}
                                   type="button"
                                 >
-                                  {membro.usuario.id === perfil.usuarioId && estudante ? 'Sair da equipe' : 'Remover'}
+                                  {membro.usuario.id === perfil?.usuarioId && estudante ? 'Sair da equipe' : 'Remover'}
                                 </button>
                               )}
                             </div>
@@ -278,7 +304,7 @@ function Equipes() {
       </section>
 
       {formulario && (
-        <DomainDialog onClose={() => setFormulario(null)} title={formulario.id ? 'Editar equipe' : 'Cadastrar equipe'}>
+        <DomainDialog onClose={fecharFormulario} title={formulario.id ? 'Editar equipe' : 'Cadastrar equipe'}>
           <form className="domain-form" onSubmit={(event) => void salvar(event)}>
             <label>
               Nome da equipe *
@@ -288,9 +314,9 @@ function Equipes() {
               Descrição
               <textarea maxLength="5000" onChange={(event) => alterarFormulario('descricao', event.target.value)} rows="4" value={formulario.valores.descricao} />
             </label>
-            <DomainNotice>{erro}</DomainNotice>
+            <DomainNotice>{erroFormulario}</DomainNotice>
             <div className="domain-actions">
-              <button className="secondary" onClick={() => setFormulario(null)} type="button">Cancelar</button>
+              <button className="secondary" onClick={fecharFormulario} type="button">Cancelar</button>
               <button disabled={operacao === 'salvar'} type="submit">{operacao === 'salvar' ? 'Salvando...' : 'Salvar equipe'}</button>
             </div>
           </form>

@@ -498,3 +498,14 @@ test('administrator can be deactivated when another active administrator remains
   assert.equal(records.get(adminId).ativo, false);
   assert.equal(prismaCalls.transactionOptions[0].isolationLevel, 'Serializable');
 });
+
+test('updating a nonexistent user returns 404 before querying Supabase Auth', async () => {
+  const nonexistentId = '99999999-9999-4999-8999-999999999999';
+  const { service, authCalls } = createService({ users: [baseUser] });
+
+  await assert.rejects(
+    service.update(nonexistentId, { nome: 'Inexistente' }),
+    (error) => error.statusCode === 404 && error.code === 'USER_NOT_FOUND',
+  );
+  assert.equal(authCalls.getUserById.length, 0);
+});

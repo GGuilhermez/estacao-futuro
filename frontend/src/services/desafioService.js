@@ -36,8 +36,12 @@ function encerrarDesafio(id) {
   return apiPost(`${recursos.desafios}/${encodeURIComponent(id)}/encerrar`);
 }
 
-function cancelarDesafio(id) {
-  return apiPost(`${recursos.desafios}/${encodeURIComponent(id)}/cancelar`);
+function cancelarDesafio(id, justificativa) {
+  return apiPost(`${recursos.desafios}/${encodeURIComponent(id)}/cancelar`, { justificativa });
+}
+
+function solicitarDecisaoDesafio(id, acao, justificativa = null) {
+  return apiPost(`${recursos.desafios}/${encodeURIComponent(id)}/solicitar-decisao`, { acao, justificativa });
 }
 
 export {
@@ -50,4 +54,5 @@ export {
   listarDesafios,
   publicarDesafio,
   submeterDesafioParaRevisao,
+  solicitarDecisaoDesafio,
 };

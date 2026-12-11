@@ -17,9 +17,6 @@ export function createSecretariasRouter({
 
   router.get('/', management, controller.list);
   router.post('/', administrator, controller.create);
-  router.get('/:id/gestores', administrator, controller.listManagers);
-  router.post('/:id/gestores', administrator, controller.addManager);
-  router.delete('/:id/gestores/:usuarioId', administrator, controller.removeManager);
   router.get('/:id', management, controller.getById);
   router.patch('/:id/status', administrator, controller.updateStatus);
   router.patch('/:id', administrator, controller.update);

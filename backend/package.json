@@ -10,6 +10,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
+    "test:integration": "node --test test/integration/flows.integration.test.js",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate"
   },

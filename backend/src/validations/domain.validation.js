@@ -153,12 +153,6 @@ export function validateActivePayload(body) {
   return { ativo: body.ativo };
 }
 
-export function validateSecretaryManagerPayload(body) {
-  requireObject(body);
-  rejectUnknownFields(body, new Set(['usuarioId']));
-  return { usuarioId: readId(body.usuarioId, 'identificador do gestor') };
-}
-
 export function validateChallengeQuery(query = {}) {
   const { page, pageSize, search } = readPagination(
     query,
@@ -226,6 +220,23 @@ export function validateReviewReturnPayload(body) {
       required: true,
       max: 2000,
     }),
+  };
+}
+
+export function validateChallengeCancellationPayload(body) {
+  requireObject(body);
+  rejectUnknownFields(body, new Set(['justificativa']));
+  return { justificativa: readText(body.justificativa, 'a justificativa do cancelamento', { required: true, max: 2000 }) };
+}
+
+export function validateChallengeDecisionRequestPayload(body) {
+  requireObject(body);
+  rejectUnknownFields(body, new Set(['acao', 'justificativa']));
+  if (!['ENCERRAR', 'CANCELAR'].includes(body.acao)) invalid('A solicitação deve ser para encerramento ou cancelamento.');
+  const justificativa = readText(body.justificativa, 'a justificativa da solicitação', { required: body.acao === 'CANCELAR', max: 2000 }) ?? null;
+  return {
+    acao: body.acao,
+    justificativa,
   };
 }
 
@@ -336,6 +347,226 @@ export function validateProposalUpdatePayload(body) {
   const payload = readProposalTextFields(body, PROPOSAL_CONTENT_FIELDS, { partial: true });
   if (Object.keys(payload).length === 0) invalid('Informe ao menos um campo para atualizar.');
   return payload;
+}
+
+export function validateProjectQuery(query = {}) {
+  const { page, pageSize, search } = readPagination(
+    query,
+    new Set(['page', 'pageSize', 'search']),
+  );
+  return { page, pageSize, search };
+}
+
+export function validateProjectCreatePayload(body) {
+  requireObject(body);
+  rejectUnknownFields(body, new Set(['propostaId']));
+  return { propostaId: readId(body.propostaId, 'identificador da proposta') };
+}
+
+export function validateProjectStatusPayload(body) {
+  requireObject(body);
+  rejectUnknownFields(body, new Set(['status']));
+  if (!['EM_FORMACAO', 'EM_DESENVOLVIMENTO', 'EM_AVALIACAO', 'CONCLUIDO', 'ARQUIVADO'].includes(body.status)) {
+    invalid('A situação do projeto é inválida.');
+  }
+  return { status: body.status };
+}
+
+export function validateEvaluationQuery(query = {}) {
+  const { page, pageSize } = readPagination(query, new Set(['page', 'pageSize', 'status']));
+  let resultado;
+  if (query.status !== undefined && query.status !== '') {
+    if (!['APROVADA', 'REPROVADA', 'NECESSITA_AJUSTES'].includes(query.status)) {
+      invalid('O resultado da avaliação é inválido.');
+    }
+    resultado = query.status;
+  }
+  return { page, pageSize, resultado };
+}
+
+export function validateEvaluationAssignmentPayload(body) {
+  requireObject(body);
+  rejectUnknownFields(body, new Set(['propostaId', 'avaliadorId', 'justificativaSubstituicao']));
+  return {
+    propostaId: readId(body.propostaId, 'identificador da proposta'),
+    avaliadorId: readId(body.avaliadorId, 'identificador do avaliador'),
+    justificativaSubstituicao: readText(body.justificativaSubstituicao, 'a justificativa da substituição', { max: 2000 }) ?? null,
+  };
+}
+
+export function validateEvaluationReturnPayload(body) {
+  requireObject(body);
+  rejectUnknownFields(body, new Set(['justificativa']));
+  return { justificativa: readText(body.justificativa, 'a justificativa da devolução', { required: true, max: 2000 }) };
+}
+
+export function validateEvaluationCreatePayload(body) {
+  requireObject(body);
+  rejectUnknownFields(body, new Set(['propostaId', 'resultado', 'observacoes', 'justificativaAjustes', 'prazoAjustes', 'notas']));
+  if (!['APROVADA', 'REPROVADA', 'NECESSITA_AJUSTES'].includes(body.resultado)) {
+    invalid('O resultado da avaliação é inválido.');
+  }
+  if (!Array.isArray(body.notas)) invalid('notas deve ser uma lista.');
+  const seen = new Set();
+  const notas = body.notas.map((item) => {
+    requireObject(item);
+    rejectUnknownFields(item, new Set(['criterioId', 'nota', 'comentario']));
+    const criterioId = readId(item.criterioId, 'identificador do critério');
+    if (seen.has(criterioId)) invalid('Cada critério pode receber somente uma nota por avaliação.');
+    seen.add(criterioId);
+    if (typeof item.nota !== 'number' || !Number.isFinite(item.nota)) {
+      invalid('A nota deve ser um número finito.');
+    }
+    return {
+      criterioId,
+      nota: String(item.nota),
+      comentario: readText(item.comentario, 'o comentário', { max: 2000 }) ?? null,
+    };
+  });
+  return {
+    propostaId: readId(body.propostaId, 'identificador da proposta'),
+    resultado: body.resultado,
+    observacoes: readText(body.observacoes, 'as observações', { max: 5000 }) ?? null,
+    justificativaAjustes: readText(body.justificativaAjustes, 'a justificativa dos ajustes', { max: 5000 }) ?? null,
+    prazoAjustes: readDate(body.prazoAjustes, 'o prazo para ajustes') ?? null,
+    notas,
+  };
+}
+
+export function validateStageCreatePayload(body) {
+  requireObject(body);
+  rejectUnknownFields(body, new Set(['titulo', 'descricao', 'ordem', 'dataInicio', 'dataPrazo', 'responsavelId']));
+  if (!Number.isSafeInteger(body.ordem) || body.ordem < 1) invalid('A ordem deve ser um número inteiro positivo.');
+  return {
+    titulo: readText(body.titulo, 'o título da etapa', { required: true, max: 200 }),
+    descricao: readText(body.descricao, 'a descrição', { max: 5000 }) ?? null,
+    ordem: body.ordem,
+    dataInicio: readDate(body.dataInicio, 'a data de início') ?? null,
+    dataPrazo: readDate(body.dataPrazo, 'a data de prazo') ?? null,
+    responsavelId: body.responsavelId ? readId(body.responsavelId, 'identificador do responsável') : null,
+  };
+}
+
+export function validateStageUpdatePayload(body) {
+  requireObject(body);
+  rejectUnknownFields(body, new Set(['titulo', 'descricao', 'ordem', 'status', 'dataInicio', 'dataPrazo', 'dataConclusao', 'responsavelId']));
+  const payload = {};
+  for (const [field, label, max] of [['titulo', 'o título da etapa', 200], ['descricao', 'a descrição', 5000]]) {
+    if (Object.hasOwn(body, field)) payload[field] = readText(body[field], label, { required: field === 'titulo', max });
+  }
+  if (Object.hasOwn(body, 'ordem')) {
+    if (!Number.isSafeInteger(body.ordem) || body.ordem < 1) invalid('A ordem deve ser um número inteiro positivo.');
+    payload.ordem = body.ordem;
+  }
+  if (Object.hasOwn(body, 'status')) {
+    if (!['PENDENTE', 'EM_ANDAMENTO', 'CONCLUIDA', 'ATRASADA', 'CANCELADA'].includes(body.status)) invalid('A situação da etapa é inválida.');
+    payload.status = body.status;
+  }
+  for (const field of ['dataInicio', 'dataPrazo', 'dataConclusao']) if (Object.hasOwn(body, field)) payload[field] = readDate(body[field], field) ?? null;
+  if (Object.hasOwn(body, 'responsavelId')) payload.responsavelId = body.responsavelId ? readId(body.responsavelId, 'identificador do responsável') : null;
+  if (!Object.keys(payload).length) invalid('Informe ao menos um campo para atualizar.');
+  return payload;
+}
+
+export function validateDeliveryCreatePayload(body) {
+  requireObject(body);
+  rejectUnknownFields(body, new Set(['titulo', 'descricao']));
+  return {
+    titulo: readText(body.titulo, 'o título da entrega', { required: true, max: 200 }),
+    descricao: readText(body.descricao, 'a descrição da entrega', { max: 5000 }) ?? null,
+  };
+}
+
+export function validateDeliveryUpdatePayload(body) {
+  requireObject(body);
+  rejectUnknownFields(body, new Set(['status', 'observacoes']));
+  const payload = {};
+  if (Object.hasOwn(body, 'status')) {
+    if (!['PENDENTE', 'ENVIADA', 'APROVADA', 'DEVOLVIDA'].includes(body.status)) invalid('A situação da entrega é inválida.');
+    payload.status = body.status;
+  }
+  if (Object.hasOwn(body, 'observacoes')) payload.observacoes = readText(body.observacoes, 'as observações', { max: 5000 }) ?? null;
+  if (!Object.keys(payload).length) invalid('Informe ao menos um campo para atualizar.');
+  return payload;
+}
+
+function validateIndicatorFields(body, { partial = false } = {}) {
+  requireObject(body);
+  rejectUnknownFields(body, new Set(['nome', 'descricao', 'unidadeMedida', 'meta', 'valorObtido']));
+  const payload = {};
+  for (const [field, label, max, required] of [['nome', 'o nome do indicador', 150, true], ['descricao', 'a descrição', 3000, false], ['unidadeMedida', 'a unidade de medida', 50, false]]) {
+    if (!partial || Object.hasOwn(body, field)) payload[field] = readText(body[field], label, { required: required && !partial, max }) ?? (required ? undefined : null);
+  }
+  for (const field of ['meta', 'valorObtido']) {
+    if (!partial || Object.hasOwn(body, field)) {
+      const value = body[field];
+      if (value === undefined || value === null || value === '') payload[field] = null;
+      else if (typeof value !== 'number' || !Number.isFinite(value)) invalid(`${field} deve ser um número finito ou nulo.`);
+      else payload[field] = String(value);
+    }
+  }
+  if (partial && !Object.keys(payload).length) invalid('Informe ao menos um campo para atualizar.');
+  return payload;
+}
+
+export const validateIndicatorCreatePayload = (body) => validateIndicatorFields(body);
+export const validateIndicatorUpdatePayload = (body) => validateIndicatorFields(body, { partial: true });
+
+export function validatePilotPayload(body) {
+  requireObject(body);
+  rejectUnknownFields(body, new Set(['titulo', 'descricao', 'localAplicacao', 'responsavelId', 'status', 'dataInicio', 'dataFim', 'resultado']));
+  if (body.status !== undefined && !['PLANEJADO', 'REGISTRADO', 'CONCLUIDO', 'CANCELADO'].includes(body.status)) invalid('A situação do projeto-piloto é inválida.');
+  return {
+    titulo: readText(body.titulo, 'o título do projeto-piloto', { required: true, max: 200 }),
+    descricao: readText(body.descricao, 'a descrição', { max: 5000 }) ?? null,
+    localAplicacao: readText(body.localAplicacao, 'o local de aplicação', { max: 200 }) ?? null,
+    responsavelId: body.responsavelId ? readId(body.responsavelId, 'identificador do responsável') : null,
+    status: body.status,
+    dataInicio: readDate(body.dataInicio, 'a data de início') ?? null,
+    dataFim: readDate(body.dataFim, 'a data de fim') ?? null,
+    resultado: readText(body.resultado, 'o resultado', { max: 5000 }) ?? null,
+  };
+}
+
+export function validateMemoryPayload(body) {
+  requireObject(body);
+  rejectUnknownFields(body, new Set(['resumo', 'resultados', 'aprendizados', 'recomendacoes']));
+  return {
+    resumo: readText(body.resumo, 'o resumo', { required: true, max: 10000 }),
+    resultados: readText(body.resultados, 'os resultados', { max: 10000 }) ?? null,
+    aprendizados: readText(body.aprendizados, 'os aprendizados', { max: 10000 }) ?? null,
+    recomendacoes: readText(body.recomendacoes, 'as recomendações', { max: 10000 }) ?? null,
+  };
+}
+
+export function validateConsultationQuery(query = {}, { allowTodos = false } = {}) {
+  requireObject(query);
+  rejectUnknownFields(query, new Set(['tipo', 'page', 'pageSize', 'search', 'status', 'de', 'ate']));
+  const tipos = new Set(['desafios', 'equipes', 'propostas', 'projetos', 'avaliacoes', 'etapas', 'entregas', 'todos']);
+  const tipo = query.tipo || (allowTodos ? 'todos' : 'desafios');
+  if (typeof tipo !== 'string' || !tipos.has(tipo)) invalid('O tipo de registro para consulta é inválido.');
+  if (tipo === 'todos' && !allowTodos) invalid('Selecione um tipo de registro para consultar.');
+  const page = readInteger(query.page, 1, 1, 100000, 'page');
+  const pageSize = readInteger(query.pageSize, 20, 1, 100, 'pageSize');
+  const search = readSearch(query.search);
+  const status = query.status ? readSearch(query.status, 50) : undefined;
+  if (status) {
+    const statuses = {
+      desafios: ['RASCUNHO', 'EM_REVISAO', 'ABERTO', 'ENCERRADO', 'CANCELADO', 'ARQUIVADO'],
+      propostas: ['RASCUNHO', 'ENVIADA', 'EM_AVALIACAO', 'APROVADA', 'REPROVADA'],
+      projetos: ['EM_FORMACAO', 'EM_DESENVOLVIMENTO', 'EM_AVALIACAO', 'CONCLUIDO', 'ARQUIVADO'],
+      avaliacoes: ['APROVADA', 'REPROVADA', 'NECESSITA_AJUSTES'],
+      etapas: ['PENDENTE', 'EM_ANDAMENTO', 'CONCLUIDA', 'ATRASADA', 'CANCELADA'],
+      entregas: ['PENDENTE', 'ENVIADA', 'APROVADA', 'DEVOLVIDA'],
+    };
+    if (tipo === 'todos' || !statuses[tipo]?.includes(status)) {
+      invalid('O filtro de situação não é válido para este tipo de registro.');
+    }
+  }
+  const de = readDate(query.de, 'a data inicial');
+  const ate = readDate(query.ate, 'a data final');
+  if (de && ate && de > ate) invalid('A data final deve ser igual ou posterior à data inicial.');
+  return { tipo, page, pageSize, search, status, de, ate };
 }
 
 export function validateUserCandidateProfile(value) {

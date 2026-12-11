@@ -32,9 +32,9 @@ const grupos = [
 function Sidebar({ paginaAtual, onNavegar, perfil, onSair, onVerPerfil, className = '' }) {
   const permitidos = {
     administrador: ['Início', 'Secretarias', 'Desafios públicos', 'Propostas', 'Avaliação e seleção', 'Portfólio de projetos', 'Equipes', 'Etapas e planejamento', 'Entregas', 'Pessoas', 'Consultas'],
-    representante: ['Início', 'Secretarias', 'Desafios públicos', 'Propostas', 'Portfólio de projetos', 'Consultas'],
-    professor: ['Início', 'Equipes', 'Portfólio de projetos', 'Etapas e planejamento', 'Entregas', 'Consultas'],
-    estudante: ['Início', 'Desafios públicos', 'Propostas', 'Portfólio de projetos', 'Equipes', 'Etapas e planejamento', 'Entregas'],
+    representante: ['Início', 'Secretarias', 'Desafios públicos', 'Propostas', 'Avaliação e seleção', 'Portfólio de projetos', 'Consultas'],
+    professor: ['Início', 'Desafios públicos', 'Propostas', 'Avaliação e seleção', 'Equipes', 'Portfólio de projetos', 'Etapas e planejamento', 'Entregas', 'Consultas'],
+    estudante: ['Início', 'Desafios públicos', 'Propostas', 'Avaliação e seleção', 'Portfólio de projetos', 'Equipes', 'Etapas e planejamento', 'Entregas'],
   }[perfil?.id] || ['Início'];
 
   return (

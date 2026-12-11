@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
 import Marca from '../components/Marca';
 import './Login.css';
 
 function Login() {
+  const location = useLocation();
   const navigate = useNavigate();
   const {
     atualizarSenha,
@@ -12,6 +13,7 @@ function Login() {
     entrar,
     erroAuth,
     estaAutenticado,
+    limparErro,
     recuperacaoSenha,
     solicitarRecuperacaoSenha,
   } = useAuth();
@@ -23,10 +25,12 @@ function Login() {
   const [enviando, setEnviando] = useState(false);
   const [erros, setErros] = useState({});
   const [mensagem, setMensagem] = useState('');
+  const [avisoDispensado, setAvisoDispensado] = useState(false);
   const [recuperacaoAberta, setRecuperacaoAberta] = useState(false);
   const [emailRecuperacao, setEmailRecuperacao] = useState('');
   const [erroRecuperacao, setErroRecuperacao] = useState('');
   const [mensagemRecuperacao, setMensagemRecuperacao] = useState('');
+  const avisoSessao = !avisoDispensado ? (location.state?.avisoSessao || '') : '';
 
   useEffect(() => {
     if (!carregando && estaAutenticado && !recuperacaoSenha) {
@@ -40,16 +44,18 @@ function Login() {
 
   async function enviarFormulario(evento) {
     evento.preventDefault();
+    setAvisoDispensado(true);
+    limparErro();
     const novosErros = {};
     if (!email.trim()) novosErros.email = 'Informe seu e-mail.';
-    else if (!validarEmail(email)) novosErros.email = 'Informe um e-mail válido.';
+    else if (!validarEmail(email.trim())) novosErros.email = 'Informe um e-mail válido.';
     if (!senha) novosErros.senha = 'Informe sua senha.';
     setErros(novosErros);
 
     if (Object.keys(novosErros).length === 0) {
       setEnviando(true);
       setMensagem('');
-      const result = await entrar({ email, password: senha });
+      const result = await entrar({ email: email.trim(), password: senha });
       setEnviando(false);
       if (result.error) {
         setMensagem(result.error.message);
@@ -75,7 +81,7 @@ function Login() {
       setMensagemRecuperacao('');
       return;
     }
-    if (!validarEmail(emailRecuperacao)) {
+    if (!validarEmail(emailRecuperacao.trim())) {
       setErroRecuperacao('Informe um e-mail válido.');
       setMensagemRecuperacao('');
       return;
@@ -91,8 +97,13 @@ function Login() {
 
   async function enviarNovaSenha(evento) {
     evento.preventDefault();
+    limparErro();
     if (!novaSenha) {
       setMensagem('Informe a nova senha.');
+      return;
+    }
+    if (novaSenha.length < 8) {
+      setMensagem('A nova senha deve conter pelo menos 8 caracteres.');
       return;
     }
     if (novaSenha !== confirmarSenha) {
@@ -169,7 +180,12 @@ function Login() {
                 <span className="login-campo-controle">
                   <input
                     autoComplete="new-password"
-                    onChange={(evento) => setNovaSenha(evento.target.value)}
+                    minLength={8}
+                    onChange={(evento) => {
+                      setNovaSenha(evento.target.value);
+                      setMensagem('');
+                      limparErro();
+                    }}
                     type="password"
                     value={novaSenha}
                   />
@@ -180,7 +196,12 @@ function Login() {
                 <span className="login-campo-controle">
                   <input
                     autoComplete="new-password"
-                    onChange={(evento) => setConfirmarSenha(evento.target.value)}
+                    minLength={8}
+                    onChange={(evento) => {
+                      setConfirmarSenha(evento.target.value);
+                      setMensagem('');
+                      limparErro();
+                    }}
                     type="password"
                     value={confirmarSenha}
                   />
@@ -204,6 +225,9 @@ function Login() {
                     name="email"
                     onChange={(evento) => {
                       setEmail(evento.target.value);
+                      setMensagem('');
+                      setAvisoDispensado(true);
+                      limparErro();
                       if (erros.email) setErros((atuais) => ({ ...atuais, email: undefined }));
                     }}
                     placeholder="Digite seu e-mail institucional"
@@ -223,6 +247,9 @@ function Login() {
                     name="senha"
                     onChange={(evento) => {
                       setSenha(evento.target.value);
+                      setMensagem('');
+                      setAvisoDispensado(true);
+                      limparErro();
                       if (erros.senha) setErros((atuais) => ({ ...atuais, senha: undefined }));
                     }}
                     placeholder="Digite sua senha"
@@ -247,8 +274,8 @@ function Login() {
                 </button>
               </div>
 
-              {(mensagem || erroAuth) && (
-                <div className="login-aviso" role="status">{mensagem || erroAuth}</div>
+              {(mensagem || erroAuth || avisoSessao) && (
+                <div className="login-aviso" role="status">{mensagem || erroAuth || avisoSessao}</div>
               )}
 
               <button className="login-entrar" disabled={enviando} type="submit">

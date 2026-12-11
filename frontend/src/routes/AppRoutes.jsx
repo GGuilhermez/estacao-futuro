@@ -17,6 +17,10 @@ import Secretarias from '../pages/Secretarias';
 import Desafios from '../pages/Desafios';
 import Equipes from '../pages/Equipes';
 import Propostas from '../pages/Propostas';
+import Projetos from '../pages/Projetos';
+import Avaliacoes from '../pages/Avaliacoes';
+import ProjectWorkflow from '../pages/ProjectWorkflow';
+import Consultas from '../pages/Consultas';
 import { AuthProvider } from '../auth/AuthContext';
 import { useAuth } from '../auth/useAuth';
 import { MODULOS_POR_PERFIL } from '../auth/perfis';
@@ -59,6 +63,18 @@ function ModuloRota() {
   }
   if (modulo === 'propostas') {
     return <Propostas key={modulo} />;
+  }
+  if (modulo === 'projetos') {
+    return <Projetos key={modulo} />;
+  }
+  if (modulo === 'avaliacoes') {
+    return <Avaliacoes key={modulo} />;
+  }
+  if (['etapas', 'entregas'].includes(modulo)) {
+    return <ProjectWorkflow key={modulo} modulo={modulo} />;
+  }
+  if (modulo === 'consultas') {
+    return <Consultas key={modulo} />;
   }
   return <ModuloInterno key={modulo} modulo={modulo} />;
 }

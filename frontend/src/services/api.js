@@ -173,9 +173,28 @@ function apiDelete(caminho, opcoes = {}) {
   });
 }
 
+async function apiDownload(caminho, parametros = {}) {
+  const url = criarUrlApi(comQuery(caminho, parametros));
+  if (!url) return criarResultadoErro('API_NOT_CONFIGURED', 'A API ainda não foi configurada.');
+  const headers = new Headers();
+  try {
+    const accessToken = await obterAccessToken();
+    if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+    const response = await fetch(url, { headers });
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      return criarResultadoErro(data?.code || 'REQUEST_FAILED', data?.message || 'Não foi possível exportar os registros.', response.status);
+    }
+    return { data: await response.blob(), error: null, status: response.status };
+  } catch (error) {
+    return criarResultadoErro(error.code || 'NETWORK_ERROR', error.message || 'Não foi possível exportar os registros.');
+  }
+}
+
 export {
   apiBaseUrl,
   apiDelete,
+  apiDownload,
   apiGet,
   apiPatch,
   apiPost,

@@ -26,9 +26,9 @@ export const MODULOS_POR_PERFIL = Object.freeze({
     'secretarias', 'desafios', 'propostas', 'avaliacoes', 'projetos', 'equipes',
     'etapas', 'entregas', 'pessoas', 'consultas',
   ],
-  representante: ['secretarias', 'desafios', 'propostas', 'projetos', 'consultas'],
-  professor: ['equipes', 'projetos', 'etapas', 'entregas', 'consultas'],
-  estudante: ['desafios', 'propostas', 'equipes', 'projetos', 'etapas', 'entregas'],
+  representante: ['secretarias', 'desafios', 'propostas', 'avaliacoes', 'projetos', 'consultas'],
+  professor: ['desafios', 'propostas', 'avaliacoes', 'equipes', 'projetos', 'etapas', 'entregas', 'consultas'],
+  estudante: ['desafios', 'propostas', 'avaliacoes', 'equipes', 'projetos', 'etapas', 'entregas'],
 });
 
 export function mapearUsuarioAutenticado(usuario) {

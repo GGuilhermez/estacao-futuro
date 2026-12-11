@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -97,11 +98,14 @@ model Usuario {
   perfil    PerfilUsuario @default(ESTUDANTE)
   ativo     Boolean       @default(true)
   createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  identidadeAuth SupabaseAuthIdentity @relation(fields: [id], references: [id]) @ignore
+  identidadeAuth SupabaseAuthIdentity @relation(fields: [id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   desafiosCriados       Desafio[]             @relation("DesafioCriador")
   propostasCriadas      Proposta[]            @relation("PropostaCriador")
   avaliacoes            Avaliacao[]           @relation("AvaliacaoAvaliador")
+  avaliacoesRevisadas   Avaliacao[]           @relation("AvaliacaoRevisor")
+  designacoesRecebidas  DesignacaoAvaliacao[]  @relation("DesignacaoAvaliador")
+  designacoesCriadas    DesignacaoAvaliacao[]  @relation("DesignacaoAutor")
   etapasResponsaveis    EtapaProjeto[]        @relation("EtapaResponsavel")
   entregasEnviadas      EntregaProjeto[]      @relation("EntregaEnviadaPor")
   membrosEquipe         MembroEquipe[]        @relation("MembroUsuario")
@@ -109,7 +113,6 @@ model Usuario {
   projetosOrientados    Projeto[]             @relation("ProjetoOrientador")
   memoriasRegistradas   MemoriaInstitucional[] @relation("MemoriaRegistradaPor")
   pilotosResponsavel    ProjetoPiloto[]       @relation("PilotoResponsavel")
-  secretariasGeridas    SecretariaGestor[]     @relation("SecretariaGestorUsuario")
   versoesPropostas      PropostaVersao[]       @relation("PropostaVersaoAutor")
 
   @@map("usuarios")
@@ -118,11 +121,10 @@ model Usuario {
 
 model SupabaseAuthIdentity {
   id      String  @id @db.Uuid
-  usuario Usuario? @ignore
+  usuario Usuario?
 
   @@map("users")
   @@schema("auth")
-  @@ignore
 }
 
 model Secretaria {
@@ -133,23 +135,8 @@ model Secretaria {
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   desafios Desafio[]
-  gestores SecretariaGestor[]
 
   @@map("secretarias")
-  @@schema("public")
-}
-
-model SecretariaGestor {
-  secretariaId String   @map("secretaria_id") @db.Uuid
-  gestorId     String   @map("gestor_id") @db.Uuid
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-
-  secretaria Secretaria @relation(fields: [secretariaId], references: [id], onDelete: Cascade)
-  gestor     Usuario    @relation("SecretariaGestorUsuario", fields: [gestorId], references: [id], onDelete: Cascade)
-
-  @@id([secretariaId, gestorId])
-  @@index([gestorId])
-  @@map("secretaria_gestores")
   @@schema("public")
 }
 
@@ -166,15 +153,15 @@ model Desafio {
   dataEncerramento DateTime?    @map("data_encerramento") @db.Date
   observacaoRevisao String?     @map("observacao_revisao")
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime      @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  secretaria Secretaria @relation(fields: [secretariaId], references: [id])
-  criador    Usuario    @relation("DesafioCriador", fields: [criadoPor], references: [id])
+  secretaria Secretaria @relation(fields: [secretariaId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  criador    Usuario    @relation("DesafioCriador", fields: [criadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction)
   propostas  Proposta[]
   projetosLegados Projeto[] @relation("ProjetoDesafioLegado")
 
-  @@index([secretariaId])
-  @@index([criadoPor])
+  @@index([secretariaId], map: "idx_desafios_secretaria_id")
+  @@index([criadoPor], map: "idx_desafios_criado_por")
   @@map("desafios")
   @@schema("public")
 }
@@ -187,13 +174,13 @@ model Equipe {
   projetoLegadoId  String?  @map("projeto_legado_id") @db.Uuid
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  orientador    Usuario?       @relation("EquipeOrientador", fields: [orientadorId], references: [id], onDelete: SetNull)
-  projetoLegado Projeto?       @relation("EquipeProjetoLegado", fields: [projetoLegadoId], references: [id], onDelete: SetNull)
+  orientador    Usuario?       @relation("EquipeOrientador", fields: [orientadorId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  projetoLegado Projeto?       @relation("EquipeProjetoLegado", fields: [projetoLegadoId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   membros       MembroEquipe[]
   propostas     Proposta[]
 
-  @@index([orientadorId])
-  @@index([projetoLegadoId])
+  @@index([orientadorId], map: "idx_equipes_orientador_id")
+  @@index([projetoLegadoId], map: "idx_equipes_projeto_legado_id")
   @@map("equipes")
   @@schema("public")
 }
@@ -207,11 +194,11 @@ model MembroEquipe {
   dataSaida  DateTime? @map("data_saida") @db.Date
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  equipe  Equipe  @relation(fields: [equipeId], references: [id], onDelete: Cascade)
-  usuario Usuario @relation("MembroUsuario", fields: [usuarioId], references: [id], onDelete: Cascade)
+  equipe  Equipe  @relation(fields: [equipeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  usuario Usuario @relation("MembroUsuario", fields: [usuarioId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([equipeId, usuarioId])
-  @@index([usuarioId])
+  @@index([usuarioId], map: "idx_membros_usuario_id")
   @@map("membros_equipe")
   @@schema("public")
 }
@@ -231,18 +218,19 @@ model Proposta {
   status            StatusProposta @default(RASCUNHO)
   criadoPor         String         @map("criado_por") @db.Uuid
   createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedAt         DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  desafio   Desafio     @relation(fields: [desafioId], references: [id])
-  equipe    Equipe      @relation(fields: [equipeId], references: [id])
-  criador   Usuario     @relation("PropostaCriador", fields: [criadoPor], references: [id])
+  desafio   Desafio     @relation(fields: [desafioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  equipe    Equipe      @relation(fields: [equipeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  criador   Usuario     @relation("PropostaCriador", fields: [criadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction)
   avaliacoes Avaliacao[]
+  designacoes DesignacaoAvaliacao[]
   projeto   Projeto?
   versoes   PropostaVersao[]
 
-  @@index([desafioId])
-  @@index([equipeId])
-  @@index([criadoPor])
+  @@index([desafioId], map: "idx_propostas_desafio_id")
+  @@index([equipeId], map: "idx_propostas_equipe_id")
+  @@index([criadoPor], map: "idx_propostas_criado_por")
   @@map("propostas")
   @@schema("public")
 }
@@ -262,8 +250,8 @@ model PropostaVersao {
   alteradoPor   String         @map("alterado_por") @db.Uuid
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  proposta Proposta @relation(fields: [propostaId], references: [id], onDelete: Cascade)
-  autor    Usuario  @relation("PropostaVersaoAutor", fields: [alteradoPor], references: [id])
+  proposta Proposta @relation(fields: [propostaId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  autor    Usuario  @relation("PropostaVersaoAutor", fields: [alteradoPor], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@unique([propostaId, numero])
   @@index([alteradoPor])
@@ -284,17 +272,18 @@ model Projeto {
   createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime      @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  desafio       Desafio               @relation("ProjetoDesafioLegado", fields: [desafioId], references: [id])
-  proposta      Proposta?             @relation(fields: [propostaId], references: [id], onDelete: Restrict)
-  orientador    Usuario?              @relation("ProjetoOrientador", fields: [orientadorId], references: [id])
+  desafio       Desafio               @relation("ProjetoDesafioLegado", fields: [desafioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  proposta      Proposta?             @relation(fields: [propostaId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  orientador    Usuario?              @relation("ProjetoOrientador", fields: [orientadorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   equipesLegadas Equipe[]             @relation("EquipeProjetoLegado")
   etapas        EtapaProjeto[]
   indicadores   IndicadorImpacto[]
   memoria       MemoriaInstitucional?
   piloto        ProjetoPiloto?
 
-  @@index([desafioId])
-  @@index([orientadorId])
+  @@index([desafioId], map: "idx_projetos_desafio_id")
+  @@index([orientadorId], map: "idx_projetos_orientador_id")
+  @@index([propostaId], map: "idx_projetos_proposta_id")
   @@map("projetos")
   @@schema("public")
 }
@@ -313,6 +302,29 @@ model CriterioAvaliacao {
   @@schema("public")
 }
 
+model DesignacaoAvaliacao {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propostaId  String   @map("proposta_id") @db.Uuid
+  avaliadorId String   @map("avaliador_id") @db.Uuid
+  designadoPor String  @map("designado_por") @db.Uuid
+  ciclo       Int      @default(1)
+  ativa       Boolean  @default(false)
+  justificativaSubstituicao String? @map("justificativa_substituicao")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  proposta  Proposta @relation(fields: [propostaId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  avaliador Usuario  @relation("DesignacaoAvaliador", fields: [avaliadorId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  autor     Usuario  @relation("DesignacaoAutor", fields: [designadoPor], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  avaliacoes Avaliacao[]
+
+  @@unique([propostaId, ciclo, avaliadorId], map: "designacoes_avaliacao_proposta_ciclo_avaliador_key")
+  @@unique([propostaId, ciclo], map: "designacoes_avaliacao_um_ativa_por_ciclo_key", where: { ativa: true })
+  @@index([avaliadorId])
+  @@index([designadoPor])
+  @@map("designacoes_avaliacao")
+  @@schema("public")
+}
+
 model Avaliacao {
   id                  String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   propostaId          String              @map("proposta_id") @db.Uuid
@@ -321,15 +333,27 @@ model Avaliacao {
   observacoes         String?
   justificativaAjustes String?             @map("justificativa_ajustes")
   prazoAjustes        DateTime?            @map("prazo_ajustes") @db.Date
+  designacaoId        String?              @map("designacao_id") @db.Uuid
+  ciclo               Int                  @default(1)
+  revisao             Int                  @default(1)
+  statusRevisao       String               @default("PENDENTE") @map("status_revisao") @db.VarChar(20)
+  revisadaPor         String?              @map("revisada_por") @db.Uuid
+  dataRevisao         DateTime?            @map("data_revisao") @db.Timestamptz(6)
+  justificativaDevolucao String?            @map("justificativa_devolucao")
   dataAvaliacao       DateTime             @default(now()) @map("data_avaliacao") @db.Timestamptz(6)
   createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  proposta  Proposta         @relation(fields: [propostaId], references: [id], onDelete: Cascade)
-  avaliador Usuario          @relation("AvaliacaoAvaliador", fields: [avaliadorId], references: [id])
+  proposta  Proposta         @relation(fields: [propostaId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  avaliador Usuario          @relation("AvaliacaoAvaliador", fields: [avaliadorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  designacao DesignacaoAvaliacao? @relation(fields: [designacaoId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  revisor Usuario?             @relation("AvaliacaoRevisor", fields: [revisadaPor], references: [id], onDelete: Restrict, onUpdate: NoAction)
   notas     NotaAvaliacao[]
 
-  @@unique([propostaId, avaliadorId])
-  @@index([avaliadorId])
+  @@unique([propostaId, ciclo, revisao], map: "avaliacoes_proposta_ciclo_revisao_key")
+  @@unique([designacaoId, revisao], map: "avaliacoes_designacao_revisao_key")
+  @@index([avaliadorId], map: "idx_avaliacoes_avaliador_id")
+  @@index([propostaId], map: "idx_avaliacoes_proposta_id")
+  @@index([statusRevisao], map: "idx_avaliacoes_status_revisao")
   @@map("avaliacoes")
   @@schema("public")
 }
@@ -342,10 +366,11 @@ model NotaAvaliacao {
   comentario  String?
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  avaliacao Avaliacao       @relation(fields: [avaliacaoId], references: [id], onDelete: Cascade)
-  criterio  CriterioAvaliacao @relation(fields: [criterioId], references: [id])
+  avaliacao Avaliacao       @relation(fields: [avaliacaoId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  criterio  CriterioAvaliacao @relation(fields: [criterioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([avaliacaoId, criterioId])
+  @@index([criterioId], map: "idx_notas_criterio_id")
   @@map("notas_avaliacao")
   @@schema("public")
 }
@@ -364,12 +389,12 @@ model EtapaProjeto {
   createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime    @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  projeto     Projeto          @relation(fields: [projetoId], references: [id], onDelete: Cascade)
-  responsavel Usuario?         @relation("EtapaResponsavel", fields: [responsavelId], references: [id])
+  projeto     Projeto          @relation(fields: [projetoId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  responsavel Usuario?         @relation("EtapaResponsavel", fields: [responsavelId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   entregas    EntregaProjeto[]
 
   @@unique([projetoId, ordem])
-  @@index([responsavelId])
+  @@index([responsavelId], map: "idx_etapas_responsavel_id")
   @@map("etapas_projeto")
   @@schema("public")
 }
@@ -386,11 +411,11 @@ model EntregaProjeto {
   createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime      @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  etapa      EtapaProjeto @relation(fields: [etapaId], references: [id], onDelete: Cascade)
-  remetente  Usuario?     @relation("EntregaEnviadaPor", fields: [enviadoPor], references: [id])
+  etapa      EtapaProjeto @relation(fields: [etapaId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  remetente  Usuario?     @relation("EntregaEnviadaPor", fields: [enviadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
-  @@index([etapaId])
-  @@index([enviadoPor])
+  @@index([etapaId], map: "idx_entregas_etapa_id")
+  @@index([enviadoPor], map: "idx_entregas_enviado_por")
   @@map("entregas_projeto")
   @@schema("public")
 }
@@ -406,9 +431,9 @@ model IndicadorImpacto {
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  projeto Projeto @relation(fields: [projetoId], references: [id], onDelete: Cascade)
+  projeto Projeto @relation(fields: [projetoId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
-  @@index([projetoId])
+  @@index([projetoId], map: "idx_indicadores_projeto_id")
   @@map("indicadores_impacto")
   @@schema("public")
 }
@@ -424,10 +449,10 @@ model MemoriaInstitucional {
   dataRegistro DateTime @default(dbgenerated("CURRENT_DATE")) @map("data_registro") @db.Date
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  projeto   Projeto  @relation(fields: [projetoId], references: [id], onDelete: Cascade)
-  registrador Usuario? @relation("MemoriaRegistradaPor", fields: [registradoPor], references: [id])
+  projeto   Projeto  @relation(fields: [projetoId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  registrador Usuario? @relation("MemoriaRegistradaPor", fields: [registradoPor], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
-  @@index([registradoPor])
+  @@index([registradoPor], map: "idx_memoria_registrado_por")
   @@map("memoria_institucional")
   @@schema("public")
 }
@@ -446,10 +471,10 @@ model ProjetoPiloto {
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime     @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  projeto     Projeto  @relation(fields: [projetoId], references: [id], onDelete: Cascade)
-  responsavel Usuario? @relation("PilotoResponsavel", fields: [responsavelId], references: [id])
+  projeto     Projeto  @relation(fields: [projetoId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  responsavel Usuario? @relation("PilotoResponsavel", fields: [responsavelId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
-  @@index([responsavelId])
+  @@index([responsavelId], map: "idx_projetos_piloto_responsavel_id")
   @@map("projetos_piloto")
   @@schema("public")
 }

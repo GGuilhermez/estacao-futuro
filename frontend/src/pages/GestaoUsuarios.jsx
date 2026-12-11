@@ -47,9 +47,9 @@ function GestaoUsuarios() {
   const [erroFormulario, setErroFormulario] = useState('');
   const [salvando, setSalvando] = useState(false);
 
-  const encerrarSessaoExpirada = useCallback(async () => {
+  const encerrarSessaoExpirada = useCallback(async (mensagem = 'Sua sessão expirou. Entre novamente.') => {
     await sair();
-    navigate('/login', { replace: true });
+    navigate('/login', { replace: true, state: { avisoSessao: mensagem } });
   }, [navigate, sair]);
 
   useEffect(() => {
@@ -76,8 +76,8 @@ function GestaoUsuarios() {
 
       if (!active) return;
       if (resultado.error) {
-        if (resultado.status === 401) {
-          await encerrarSessaoExpirada();
+        if (resultado.status === 401 || (resultado.status === 403 && ['USER_INACTIVE', 'USER_PROFILE_NOT_FOUND', 'USER_PROFILE_INVALID'].includes(resultado.error.code))) {
+          await encerrarSessaoExpirada(resultado.status === 401 ? undefined : resultado.error.message);
           return;
         }
         setErro(resultado.error.message);
@@ -168,8 +168,8 @@ function GestaoUsuarios() {
 
   async function processarResposta(resultado, setMensagemErro) {
     if (resultado.error) {
-      if (resultado.status === 401) {
-        await encerrarSessaoExpirada();
+      if (resultado.status === 401 || (resultado.status === 403 && ['USER_INACTIVE', 'USER_PROFILE_NOT_FOUND', 'USER_PROFILE_INVALID'].includes(resultado.error.code))) {
+        await encerrarSessaoExpirada(resultado.status === 401 ? undefined : resultado.error.message);
       } else {
         setMensagemErro(resultado.error.message);
       }
@@ -182,19 +182,32 @@ function GestaoUsuarios() {
     evento.preventDefault();
     if (!formulario || salvando) return;
 
-    setSalvando(true);
-    setErroFormulario('');
     const { valores, modo, usuario } = formulario;
     const payload = {
       nome: valores.nome.trim(),
       perfil: valores.perfil,
     };
+    if (!payload.nome) {
+      setErroFormulario('Informe o nome completo.');
+      return;
+    }
     if (modo === 'novo') {
       payload.email = valores.email.trim();
       payload.password = valores.password;
+      if (!payload.email) {
+        setErroFormulario('Informe o e-mail.');
+        return;
+      }
+      if (!payload.password || payload.password.length < 8) {
+        setErroFormulario('A senha inicial deve conter entre 8 e 128 caracteres.');
+        return;
+      }
     } else {
       payload.ativo = valores.ativo;
     }
+
+    setSalvando(true);
+    setErroFormulario('');
 
     const resultado = modo === 'novo'
       ? await criarUsuario(payload)
@@ -294,6 +307,7 @@ function GestaoUsuarios() {
           <div className="modulo-filtros">
             <input
               aria-label="Buscar usuários por nome"
+              maxLength={150}
               onChange={(evento) => setBuscaDigitada(evento.target.value)}
               placeholder="Buscar por nome"
               type="search"

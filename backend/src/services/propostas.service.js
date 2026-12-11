@@ -1,6 +1,7 @@
 import { getPrismaClient } from '../database/prisma.js';
 import { DomainError } from '../errors/domainError.js';
 import { challengeAcceptsProposals } from './desafios.service.js';
+import { logPrismaQueryFailure } from '../middlewares/requestContext.middleware.js';
 
 const PERFIL_ADMINISTRADOR = 'ADMINISTRADOR';
 const PERFIL_GESTOR = 'GESTOR';
@@ -34,6 +35,11 @@ const PROPOSAL_SELECT = {
   desafio: { select: { id: true, titulo: true, status: true, secretaria: { select: { id: true, nome: true } } } },
   equipe: { select: { id: true, nome: true, orientador: { select: { id: true, nome: true } } } },
   criador: { select: { id: true, nome: true } },
+  avaliacoes: {
+    orderBy: [{ ciclo: 'desc' }, { revisao: 'desc' }],
+    take: 1,
+    select: { resultado: true, statusRevisao: true, justificativaAjustes: true, prazoAjustes: true, ciclo: true },
+  },
 };
 
 function mapDatabaseError(error) {
@@ -58,24 +64,45 @@ function assertProfile(actor) {
 
 function scopeConditions(actor) {
   if (actor.perfil === PERFIL_GESTOR) {
-    return [{ desafio: { secretaria: { gestores: { some: { gestorId: actor.id } } } } }];
+    return [{ desafio: { criadoPor: actor.id } }];
   }
   if (actor.perfil === PERFIL_PROFESSOR) {
     return [{ equipe: { orientadorId: actor.id } }];
   }
   if (actor.perfil === PERFIL_ESTUDANTE) {
-    return [{
-      OR: [
-        { criadoPor: actor.id },
-        { equipe: { membros: { some: { usuarioId: actor.id, dataSaida: null } } } },
-      ],
-    }];
+    return [{ equipe: { membros: { some: { usuarioId: actor.id, dataSaida: null } } } }];
   }
   return [];
 }
 
 function canSubmitOnDate(challenge) {
   return challengeAcceptsProposals(challenge);
+}
+
+function canEditAfterPublication(proposal) {
+  const decision = proposal.avaliacoes?.[0];
+  if (decision?.statusRevisao !== 'PUBLICADA' || decision.resultado !== 'NECESSITA_AJUSTES') return null;
+  if (!decision.prazoAjustes) return false;
+  const deadline = new Date(decision.prazoAjustes).toISOString().slice(0, 10);
+  return new Date().toISOString().slice(0, 10) <= deadline;
+}
+
+async function assertTeamProposalLimits(transaction, { equipeId, desafioId, propostaId = null, enforceLimit = true }) {
+  const duplicateForChallenge = await transaction.proposta.findFirst({
+    where: { equipeId, desafioId, ...(propostaId ? { id: { not: propostaId } } : {}) },
+    select: { id: true },
+  });
+  if (duplicateForChallenge) {
+    throw new DomainError(409, 'TEAM_CHALLENGE_PROPOSAL_EXISTS', 'Esta equipe já possui uma proposta para este desafio.');
+  }
+
+  if (!enforceLimit) return;
+  const activeCount = await transaction.proposta.count({
+    where: { equipeId, status: { in: ['ENVIADA', 'EM_AVALIACAO'] }, ...(propostaId ? { id: { not: propostaId } } : {}) },
+  });
+  if (activeCount >= 2) {
+    throw new DomainError(409, 'TEAM_ACTIVE_PROPOSAL_LIMIT', 'A equipe já possui duas propostas submetidas.');
+  }
 }
 
 function snapshotData(proposal, actorId) {
@@ -145,6 +172,7 @@ export function createPropostasService({ getPrisma = getPrismaClient } = {}) {
         pagination: { page: filters.page, pageSize: filters.pageSize, total, totalPages: Math.ceil(total / filters.pageSize) },
       };
     } catch (error) {
+      logPrismaQueryFailure(error, { model: 'Proposta', operation: 'findMany/count' });
       throw mapDatabaseError(error);
     }
   }
@@ -157,6 +185,7 @@ export function createPropostasService({ getPrisma = getPrismaClient } = {}) {
       if (!proposal) throw new DomainError(404, 'PROPOSAL_NOT_FOUND', 'Proposta não encontrada.');
       return proposal;
     } catch (error) {
+      logPrismaQueryFailure(error, { model: 'Proposta', operation: 'findFirst' });
       throw mapDatabaseError(error);
     }
   }
@@ -175,15 +204,17 @@ export function createPropostasService({ getPrisma = getPrismaClient } = {}) {
           }),
           transaction.equipe.findUnique({
             where: { id: payload.equipeId },
-            select: { id: true },
+            select: { id: true, orientadorId: true },
           }),
         ]);
         if (!challenge) throw new DomainError(404, 'CHALLENGE_NOT_FOUND', 'Desafio não encontrado.');
         if (!team) throw new DomainError(404, 'TEAM_NOT_FOUND', 'Equipe não encontrada.');
+        if (!team.orientadorId) throw new DomainError(409, 'TEAM_ADVISOR_REQUIRED', 'A equipe precisa de um Professor orientador antes de criar uma proposta.');
         if (!canSubmitOnDate(challenge)) {
           throw new DomainError(409, 'CHALLENGE_NOT_OPEN', 'O desafio não está recebendo propostas nesta data.');
         }
         await assertActiveTeamMembership(transaction, team.id, actor.id);
+        await assertTeamProposalLimits(transaction, { equipeId: team.id, desafioId: challenge.id, enforceLimit: false });
 
         const proposal = await transaction.proposta.create({
           data: {
@@ -202,13 +233,14 @@ export function createPropostasService({ getPrisma = getPrismaClient } = {}) {
         return proposal;
       }, { isolationLevel: 'Serializable' });
     } catch (error) {
+      logPrismaQueryFailure(error, { model: 'Proposta/PropostaVersao', operation: '$transaction(create + initial version)' });
       throw mapDatabaseError(error);
     }
   }
 
   async function update(actor, id, payload) {
     if (actor?.perfil !== PERFIL_ESTUDANTE) {
-      throw new DomainError(403, 'PROFILE_FORBIDDEN', 'Somente o Estudante responsável pode editar a proposta.');
+      throw new DomainError(403, 'PROFILE_FORBIDDEN', 'Somente estudantes podem editar propostas das equipes em que participam.');
     }
     try {
       const prisma = await getPrisma();
@@ -218,20 +250,20 @@ export function createPropostasService({ getPrisma = getPrismaClient } = {}) {
           select: { ...PROPOSAL_SELECT },
         });
         if (!proposal) throw new DomainError(404, 'PROPOSAL_NOT_FOUND', 'Proposta não encontrada.');
-        if (proposal.criadoPor !== actor.id) {
-          throw new DomainError(403, 'PROPOSAL_FORBIDDEN', 'Você não pode editar uma proposta de outro usuário.');
-        }
+        await assertActiveTeamMembership(transaction, proposal.equipeId, actor.id);
         if (proposal.status !== 'RASCUNHO') {
           throw new DomainError(409, 'PROPOSAL_SUBMITTED', 'Uma proposta enviada não pode ser editada.');
         }
-        if (!canSubmitOnDate(proposal.desafio)) {
+        const adjustmentWindow = canEditAfterPublication(proposal);
+        if (adjustmentWindow === false) {
+          throw new DomainError(409, 'ADJUSTMENT_DEADLINE_EXPIRED', 'O prazo específico para ajustes expirou ou não foi definido.');
+        }
+        if (adjustmentWindow === null && !canSubmitOnDate(proposal.desafio)) {
           throw new DomainError(409, 'CHALLENGE_NOT_OPEN', 'O desafio não está recebendo alterações nesta data.');
         }
-        await assertActiveTeamMembership(transaction, proposal.equipeId, actor.id);
-
         const updated = await transaction.proposta.update({
           where: { id },
-          data: { ...payload, versao: { increment: 1 } },
+          data: { ...payload, versao: { increment: 1 }, updatedAt: new Date() },
           select: PROPOSAL_SELECT,
         });
         await transaction.propostaVersao.create({
@@ -240,6 +272,7 @@ export function createPropostasService({ getPrisma = getPrismaClient } = {}) {
         return updated;
       }, { isolationLevel: 'Serializable' });
     } catch (error) {
+      logPrismaQueryFailure(error, { model: 'Proposta/PropostaVersao', operation: '$transaction(update + version)' });
       throw mapDatabaseError(error);
     }
   }
@@ -256,19 +289,33 @@ export function createPropostasService({ getPrisma = getPrismaClient } = {}) {
           select: { ...PROPOSAL_SELECT },
         });
         if (!proposal) throw new DomainError(404, 'PROPOSAL_NOT_FOUND', 'Proposta não encontrada.');
-        if (proposal.criadoPor !== actor.id) {
-          throw new DomainError(403, 'PROPOSAL_FORBIDDEN', 'Você não pode enviar uma proposta de outro usuário.');
-        }
+        await assertActiveTeamMembership(transaction, proposal.equipeId, actor.id);
         if (proposal.status !== 'RASCUNHO') {
           throw new DomainError(409, 'PROPOSAL_STATE_CONFLICT', 'Somente rascunhos podem ser enviados.');
         }
-        if (!canSubmitOnDate(proposal.desafio)) {
+        const adjustmentWindow = canEditAfterPublication(proposal);
+        if (adjustmentWindow === false) {
+          throw new DomainError(409, 'ADJUSTMENT_DEADLINE_EXPIRED', 'O prazo específico para ajustes expirou ou não foi definido.');
+        }
+        if (adjustmentWindow === null && !canSubmitOnDate(proposal.desafio)) {
           throw new DomainError(409, 'CHALLENGE_NOT_OPEN', 'O desafio não está recebendo propostas nesta data.');
         }
-        await assertActiveTeamMembership(transaction, proposal.equipeId, actor.id);
+        await assertTeamProposalLimits(transaction, { equipeId: proposal.equipeId, desafioId: proposal.desafioId, propostaId: proposal.id });
+        const competingTeamProposal = await transaction.proposta.findFirst({
+          where: {
+            desafioId: proposal.desafioId,
+            equipeId: { not: proposal.equipeId },
+            status: { in: ['ENVIADA', 'EM_AVALIACAO'] },
+            equipe: { membros: { some: { usuarioId: actor.id, dataSaida: null } } },
+          },
+          select: { id: true },
+        });
+        if (competingTeamProposal) {
+          throw new DomainError(409, 'STUDENT_COMPETING_TEAM', 'O Estudante já participa de outra equipe com proposta submetida para este desafio.');
+        }
         const updated = await transaction.proposta.update({
           where: { id },
-          data: { status: 'ENVIADA', versao: { increment: 1 } },
+          data: { status: 'ENVIADA', versao: { increment: 1 }, updatedAt: new Date() },
           select: PROPOSAL_SELECT,
         });
         await transaction.propostaVersao.create({
@@ -277,6 +324,7 @@ export function createPropostasService({ getPrisma = getPrismaClient } = {}) {
         return updated;
       }, { isolationLevel: 'Serializable' });
     } catch (error) {
+      logPrismaQueryFailure(error, { model: 'Proposta/PropostaVersao', operation: '$transaction(submit + version)' });
       throw mapDatabaseError(error);
     }
   }
@@ -307,6 +355,7 @@ export function createPropostasService({ getPrisma = getPrismaClient } = {}) {
         orderBy: { numero: 'desc' },
       });
     } catch (error) {
+      logPrismaQueryFailure(error, { model: 'PropostaVersao', operation: 'findMany' });
       throw mapDatabaseError(error);
     }
   }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthContext } from './authContextDefinition';
 import { mapearUsuarioAutenticado } from './perfis';
 import {
@@ -12,9 +12,15 @@ import { getSupabaseClient } from './supabaseClient';
 
 export function AuthProvider({ children }) {
   const [perfil, setPerfil] = useState(null);
+  const perfilRef = useRef(null);
   const [carregando, setCarregando] = useState(true);
   const [erroAuth, setErroAuth] = useState('');
   const [recuperacaoSenha, setRecuperacaoSenha] = useState(false);
+
+  const atualizarPerfil = useCallback((proximoPerfil) => {
+    perfilRef.current = proximoPerfil;
+    setPerfil(proximoPerfil);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -25,18 +31,18 @@ export function AuthProvider({ children }) {
       const currentVersion = ++requestVersion;
       if (!session) {
         if (active) {
-          setPerfil(null);
+          atualizarPerfil(null);
           setCarregando(false);
         }
         return;
       }
 
-      if (active) setCarregando(true);
+      if (active && !perfilRef.current) setCarregando(true);
       const result = await obterSessao();
       if (!active || currentVersion !== requestVersion) return;
 
       if (result.error) {
-        setPerfil(null);
+        atualizarPerfil(null);
         setErroAuth(result.error.message);
         if ([401, 403].includes(result.status)) {
           try {
@@ -53,7 +59,7 @@ export function AuthProvider({ children }) {
       } else {
         const authenticatedProfile = mapearUsuarioAutenticado(result.data?.user);
         if (!authenticatedProfile) {
-          setPerfil(null);
+          atualizarPerfil(null);
           setErroAuth('O cadastro retornado pela API não possui um perfil válido.');
           try {
             await getSupabaseClient().auth.signOut({ scope: 'local' });
@@ -61,7 +67,7 @@ export function AuthProvider({ children }) {
             if (active) setErroAuth('Não foi possível encerrar a sessão inválida.');
           }
         } else {
-          setPerfil(authenticatedProfile);
+          atualizarPerfil(authenticatedProfile);
           setErroAuth('');
         }
       }
@@ -83,7 +89,7 @@ export function AuthProvider({ children }) {
       supabase.auth.getSession().then(({ data: sessionData, error }) => {
         if (!active) return;
         if (error) {
-          setPerfil(null);
+          atualizarPerfil(null);
           setErroAuth('Não foi possível recuperar a sessão.');
           setCarregando(false);
           return;
@@ -91,15 +97,15 @@ export function AuthProvider({ children }) {
         void sincronizarPerfil(sessionData.session);
       }).catch(() => {
         if (!active) return;
-        setPerfil(null);
+        atualizarPerfil(null);
         setErroAuth('Não foi possível recuperar a sessão.');
         setCarregando(false);
       });
-    } catch (error) {
+    } catch {
       window.setTimeout(() => {
         if (!active) return;
-        setPerfil(null);
-        setErroAuth(error.message);
+        atualizarPerfil(null);
+        setErroAuth('Não foi possível inicializar a autenticação. Verifique a configuração e tente novamente.');
         setCarregando(false);
       }, 0);
     }
@@ -109,7 +115,7 @@ export function AuthProvider({ children }) {
       requestVersion += 1;
       subscription?.unsubscribe();
     };
-  }, []);
+  }, [atualizarPerfil]);
 
   const entrar = useCallback(async (credentials) => {
     setErroAuth('');
@@ -129,18 +135,18 @@ export function AuthProvider({ children }) {
       return { data: null, error, status: 403 };
     }
 
-    setPerfil(authenticatedProfile);
+    atualizarPerfil(authenticatedProfile);
     setErroAuth('');
     return result;
-  }, []);
+  }, [atualizarPerfil]);
 
   const sair = useCallback(async () => {
     const result = await sairAuth();
-    setPerfil(null);
+    atualizarPerfil(null);
     setRecuperacaoSenha(false);
     setErroAuth(result.error?.message || '');
     return result;
-  }, []);
+  }, [atualizarPerfil]);
 
   const solicitarRecuperacaoSenha = useCallback(async (email) => {
     const result = await solicitarRecuperacaoSenhaAuth(email);
@@ -171,11 +177,11 @@ export function AuthProvider({ children }) {
       return { data: null, error, status: 403 };
     }
 
-    setPerfil(authenticatedProfile);
+    atualizarPerfil(authenticatedProfile);
     setRecuperacaoSenha(false);
     setErroAuth('');
     return { data: { user: authenticatedProfile }, error: null, status: 200 };
-  }, []);
+  }, [atualizarPerfil]);
 
   const limparErro = useCallback(() => setErroAuth(''), []);
 

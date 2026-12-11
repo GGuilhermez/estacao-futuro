@@ -373,6 +373,122 @@ img {
   position: relative;
 }
 
+.header-notificacao-botao {
+  position: relative;
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid var(--borda);
+  border-radius: 50%;
+  background: var(--fundo);
+  color: var(--marrom);
+  cursor: pointer;
+  font-size: 1.35rem;
+}
+
+.header-notificacao-botao:hover,
+.header-notificacao-botao:focus-visible {
+  border-color: #f2a65a;
+  outline: 2px solid #f2a65a;
+  outline-offset: 2px;
+}
+
+.header-notificacao-contagem {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: grid;
+  min-width: 19px;
+  height: 19px;
+  place-items: center;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #c94d1b;
+  color: #fff;
+  font-size: 0.67rem;
+  font-weight: 800;
+}
+
+.header-notificacao-painel {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 12px);
+  right: 0;
+  width: min(390px, calc(100vw - 32px));
+  max-height: min(70vh, 520px);
+  overflow: auto;
+  border: 1px solid #e8ddce;
+  border-radius: 14px;
+  background: #fffaf1;
+  box-shadow: 0 18px 44px rgba(34, 28, 21, 0.22);
+  color: #2d2925;
+}
+
+.header-notificacao-painel > header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 16px;
+  border-bottom: 1px solid #eee3d6;
+  background: #fffaf1;
+}
+
+.header-notificacao-painel > header button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 1.25rem;
+}
+
+.header-notificacao-painel > p {
+  margin: 0;
+  padding: 18px 16px;
+  color: #68615a;
+  font-size: 0.88rem;
+}
+
+.header-notificacao-painel ul {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.header-notificacao-painel li button {
+  display: grid;
+  width: 100%;
+  gap: 5px;
+  padding: 13px 16px;
+  border: 0;
+  border-bottom: 1px solid #eee3d6;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.header-notificacao-painel li button:hover,
+.header-notificacao-painel li button:focus-visible {
+  background: #f8eddd;
+  outline: none;
+}
+
+.header-notificacao-painel li strong {
+  color: #3e342c;
+  font-size: 0.86rem;
+}
+
+.header-notificacao-painel li span,
+.header-notificacao-painel li time {
+  color: #70675e;
+  font-size: 0.78rem;
+}
+
 .notificacao-ponto {
   position: absolute;
   top: 7px;
@@ -2561,9 +2677,18 @@ img {
       "analytics"
       "reminders"
       "teams"
-      "progress"
       "projects"
-      "alert";
+      "progress"
+      "activity";
+  }
+
+  .dashboard-grid-representante {
+    grid-template-areas:
+      "analytics"
+      "reminders"
+      "projects"
+      "progress"
+      "activity";
   }
 
   .modulo-cabecalho,
@@ -3942,12 +4067,25 @@ img {
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
   grid-template-areas:
     "analytics reminders"
-    "teams progress"
+    "teams projects"
+    "progress progress"
     "activity activity";
+}
+
+.painel-projetos {
+  grid-area: projects;
 }
 
 .dashboard-atividade {
   grid-area: activity;
+}
+
+.dashboard-grid-representante {
+  grid-template-areas:
+    "analytics reminders"
+    "projects projects"
+    "progress progress"
+    "activity activity";
 }
 
 .dashboard-projetos,
@@ -4209,6 +4347,16 @@ img {
       "analytics"
       "reminders"
       "teams"
+      "projects"
+      "progress"
+      "activity";
+  }
+
+  .dashboard-grid-representante {
+    grid-template-areas:
+      "analytics"
+      "reminders"
+      "projects"
       "progress"
       "activity";
   }
@@ -4223,5 +4371,124 @@ img {
 
   .perfil-projeto-etapas div span {
     text-align: left;
+  }
+}
+
+/* Dashboard welcome: restore contrast and give the actions room to breathe. */
+.dashboard-boasvindas {
+  min-height: 166px;
+  gap: clamp(24px, 4vw, 56px);
+  padding: clamp(24px, 3vw, 40px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background:
+    radial-gradient(circle at 84% 18%, rgba(255, 145, 91, 0.2), transparent 26%),
+    linear-gradient(116deg, #282229 0%, #432d2d 55%, #78472f 100%);
+  box-shadow: 0 14px 34px rgba(51, 37, 31, 0.12);
+}
+
+.boasvindas-texto {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dashboard-boasvindas .dashboard-etiqueta {
+  align-self: flex-start;
+  width: auto;
+  margin: 0 0 14px;
+  padding: 6px 11px;
+  background: rgba(255, 248, 244, 0.96);
+  color: #a54325;
+  font-size: 9px;
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+}
+
+.dashboard-boasvindas h2 {
+  max-width: 720px;
+  margin: 0 0 10px;
+  color: #fff;
+  font-size: clamp(30px, 3.1vw, 44px);
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.dashboard-boasvindas p {
+  max-width: 560px;
+  color: rgba(255, 248, 243, 0.86);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.dashboard-boasvindas .dashboard-acoes {
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.dashboard-boasvindas .dashboard-botao-primario,
+.dashboard-boasvindas .dashboard-botao-secundario {
+  min-height: 46px;
+  padding: 0 19px;
+  font-size: 12px;
+}
+
+.dashboard-boasvindas .dashboard-botao-primario {
+  border-color: #c14e08;
+  background: #c14e08;
+  box-shadow: 0 5px 14px rgba(137, 55, 12, 0.24);
+}
+
+.dashboard-boasvindas .dashboard-botao-primario:hover {
+  border-color: #df5b0a;
+  background: #df5b0a;
+}
+
+.dashboard-boasvindas .dashboard-botao-secundario {
+  border-color: rgba(255, 255, 255, 0.66);
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+}
+
+.dashboard-boasvindas .dashboard-botao-secundario:hover {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.dashboard-boasvindas .dashboard-botao-primario:focus-visible,
+.dashboard-boasvindas .dashboard-botao-secundario:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px rgba(242, 112, 55, 0.48);
+}
+
+@media (max-width: 840px) {
+  .dashboard-boasvindas {
+    min-height: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 24px;
+  }
+
+  .dashboard-boasvindas .dashboard-acoes {
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 520px) {
+  .dashboard-boasvindas {
+    padding: 22px 20px;
+  }
+
+  .dashboard-boasvindas .dashboard-acoes {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .dashboard-boasvindas .dashboard-botao-primario,
+  .dashboard-boasvindas .dashboard-botao-secundario {
+    width: 100%;
   }
 }

@@ -24,6 +24,12 @@ const campos = [
 ];
 const valoresVazios = Object.fromEntries(campos.map(([campo]) => [campo, '']));
 
+function formatarErroApi(error) {
+  if (!error?.status) return error?.message || 'Não foi possível concluir a operação.';
+  const codigo = error.code ? ` · ${error.code}` : '';
+  return `${error.message} (HTTP ${error.status}${codigo})`;
+}
+
 function Propostas() {
   const { perfil } = useAuth();
   const request = useDomainApi();
@@ -31,6 +37,7 @@ function Propostas() {
   const [propostas, setPropostas] = useState([]);
   const [desafios, setDesafios] = useState([]);
   const [equipes, setEquipes] = useState([]);
+  const [equipesSemOrientador, setEquipesSemOrientador] = useState(false);
   const [pagina, setPagina] = useState(1);
   const [totalPaginas, setTotalPaginas] = useState(0);
   const [busca, setBusca] = useState('');
@@ -40,6 +47,7 @@ function Propostas() {
   const [erro, setErro] = useState('');
   const [sucesso, setSucesso] = useState('');
   const [formulario, setFormulario] = useState(null);
+  const [erroFormulario, setErroFormulario] = useState('');
   const [historicos, setHistoricos] = useState({});
   const [carregandoHistorico, setCarregandoHistorico] = useState('');
   const [operacao, setOperacao] = useState('');
@@ -55,14 +63,20 @@ function Propostas() {
         const data = await request(listarPropostas({
           page: pagina,
           pageSize: TAMANHO_PAGINA,
-          search: busca,
+          search: busca.trim(),
           status,
         }));
         if (!active) return;
+        const total = data.pagination?.totalPages || 0;
+        const ultimaPagina = Math.max(1, total);
+        if (pagina > ultimaPagina) {
+          setPagina(ultimaPagina);
+          return;
+        }
         setPropostas(data.propostas || []);
-        setTotalPaginas(data.pagination?.totalPages || 0);
+        setTotalPaginas(total);
       } catch (error) {
-        if (active) setErro(error.message);
+        if (active) setErro(formatarErroApi(error));
       } finally {
         if (active) setCarregando(false);
       }
@@ -73,6 +87,7 @@ function Propostas() {
 
   async function abrirNovaProposta() {
     setErro('');
+    setErroFormulario('');
     setSucesso('');
     setOperacao('opcoes');
     try {
@@ -81,7 +96,9 @@ function Propostas() {
         request(listarEquipes({ page: 1, pageSize: 100 })),
       ]);
       setDesafios(challengeData.desafios || []);
-      setEquipes(teamData.equipes || []);
+      const equipesDisponiveis = teamData.equipes || [];
+      setEquipes(equipesDisponiveis.filter((equipe) => equipe.orientadorId));
+      setEquipesSemOrientador(equipesDisponiveis.some((equipe) => !equipe.orientadorId));
       setFormulario({
         id: null,
         desafioId: '',
@@ -89,7 +106,7 @@ function Propostas() {
         valores: { ...valoresVazios },
       });
     } catch (error) {
-      setErro(error.message);
+      setErro(formatarErroApi(error));
     } finally {
       setOperacao('');
     }
@@ -102,33 +119,67 @@ function Propostas() {
       equipeId: proposta.equipeId,
       valores: Object.fromEntries(campos.map(([campo]) => [campo, proposta[campo] || ''])),
     });
-    setErro('');
+    setErroFormulario('');
+  }
+
+  function fecharFormulario() {
+    setFormulario(null);
+    setErroFormulario('');
   }
 
   function alterarCampo(campo, valor) {
-    setFormulario((atual) => ({ ...atual, [campo]: valor }));
+    setFormulario((atual) => ({
+      ...atual,
+      valores: { ...atual.valores, [campo]: valor },
+    }));
   }
 
   async function salvar(event) {
     event.preventDefault();
+    if (!formulario) return;
+
+    if (!formulario.id && (!formulario.desafioId || !formulario.equipeId)) {
+      setErroFormulario('Selecione um desafio aberto e uma equipe.');
+      return;
+    }
+
+    const texto = Object.fromEntries(
+      campos.map(([campo]) => [campo, String(formulario.valores[campo] || '').trim()]),
+    );
+    const campoObrigatorioFaltante = campos.find(
+      ([campo, , obrigatorio]) => obrigatorio && !texto[campo],
+    );
+    if (campoObrigatorioFaltante) {
+      setErroFormulario(`Informe ${campoObrigatorioFaltante[1].toLowerCase()}.`);
+      return;
+    }
+
     setOperacao('salvar');
     setErro('');
+    setErroFormulario('');
     setSucesso('');
-    const texto = Object.fromEntries(
-      campos.map(([campo]) => [campo, formulario.valores[campo] || '']),
-    );
     try {
-      if (formulario.id) await request(atualizarProposta(formulario.id, texto));
-      else await request(criarProposta({
-        ...texto,
-        desafioId: formulario.desafioId,
-        equipeId: formulario.equipeId,
-      }));
+      const propostaId = formulario.id;
+      if (propostaId) {
+        await request(atualizarProposta(propostaId, texto));
+        setHistoricos((atual) => {
+          if (!atual[propostaId]) return atual;
+          const proximo = { ...atual };
+          delete proximo[propostaId];
+          return proximo;
+        });
+      } else {
+        await request(criarProposta({
+          ...texto,
+          desafioId: formulario.desafioId,
+          equipeId: formulario.equipeId,
+        }));
+      }
       setFormulario(null);
-      setSucesso(formulario.id ? 'Rascunho atualizado e versionado.' : 'Proposta salva como rascunho.');
+      setSucesso(propostaId ? 'Rascunho atualizado e versionado.' : 'Proposta salva como rascunho.');
       recarregar();
     } catch (error) {
-      setErro(error.message);
+      setErroFormulario(formatarErroApi(error));
     } finally {
       setOperacao('');
     }
@@ -140,10 +191,16 @@ function Propostas() {
     setSucesso('');
     try {
       await request(enviarProposta(proposta.id));
+      setHistoricos((atual) => {
+        if (!atual[proposta.id]) return atual;
+        const proximo = { ...atual };
+        delete proximo[proposta.id];
+        return proximo;
+      });
       setSucesso('Proposta enviada. O conteúdo e o novo status foram registrados no histórico.');
       recarregar();
     } catch (error) {
-      setErro(error.message);
+      setErro(formatarErroApi(error));
     } finally {
       setOperacao('');
     }
@@ -164,7 +221,7 @@ function Propostas() {
       const data = await request(listarVersoesProposta(proposta.id));
       setHistoricos((atual) => ({ ...atual, [proposta.id]: data.versoes || [] }));
     } catch (error) {
-      setErro(error.message);
+      setErro(formatarErroApi(error));
     } finally {
       setCarregandoHistorico('');
     }
@@ -181,7 +238,7 @@ function Propostas() {
       <DomainNotice kind="success">{sucesso}</DomainNotice>
       <section className="domain-panel">
         <div className="domain-filters">
-          <input aria-label="Buscar propostas" onChange={(event) => { setBusca(event.target.value); setPagina(1); }} placeholder="Buscar por título ou problema" type="search" value={busca} />
+          <input aria-label="Buscar propostas" maxLength={150} onChange={(event) => { setBusca(event.target.value); setPagina(1); }} placeholder="Buscar por título ou problema" type="search" value={busca} />
           <select aria-label="Filtrar por situação" onChange={(event) => { setStatus(event.target.value); setPagina(1); }} value={status}>
             <option value="">Todas as situações</option>
             <option value="RASCUNHO">Rascunho</option>
@@ -195,9 +252,11 @@ function Propostas() {
           propostas.length ? (
             <div className="domain-results">
               {propostas.map((proposta) => {
-                const podeEditar = estudante &&
-                  proposta.criadoPor === perfil.usuarioId &&
-                  proposta.status === 'RASCUNHO';
+                const avaliacaoMaisRecente = proposta.avaliacoes?.[0];
+                const ajustesPendentes = proposta.status === 'RASCUNHO' &&
+                  avaliacaoMaisRecente?.statusRevisao === 'PUBLICADA' &&
+                  avaliacaoMaisRecente?.resultado === 'NECESSITA_AJUSTES';
+                const podeEditar = estudante && proposta.status === 'RASCUNHO';
                 return (
                   <article className="domain-card" key={proposta.id}>
                     <div className="domain-card-header">
@@ -205,7 +264,7 @@ function Propostas() {
                         <h3>{proposta.titulo}</h3>
                         <p>{proposta.problema}</p>
                       </div>
-                      <DomainStatus value={proposta.status} />
+                      <DomainStatus value={ajustesPendentes ? 'NECESSITA_AJUSTES' : proposta.status} />
                     </div>
                     <div className="domain-card-meta">
                       <span>Desafio: {proposta.desafio?.titulo || 'Não informado'}</span>
@@ -214,6 +273,7 @@ function Propostas() {
                       <span>Versão atual: {proposta.versao}</span>
                       <span>Atualizada: {formatDomainDate(proposta.updatedAt)}</span>
                     </div>
+                    {ajustesPendentes && <p><strong>Ajustes solicitados:</strong> {avaliacaoMaisRecente.justificativaAjustes || 'Consulte a avaliação publicada antes de reenviar.'}{avaliacaoMaisRecente.prazoAjustes && ` Prazo: ${formatDomainDate(avaliacaoMaisRecente.prazoAjustes)}.`}</p>}
                     <div className="domain-actions">
                       {podeEditar && <button className="secondary" onClick={() => abrirEdicao(proposta)} type="button">Editar rascunho</button>}
                       {podeEditar && <button disabled={Boolean(operacao)} onClick={() => void enviar(proposta)} type="button">Enviar proposta</button>}
@@ -255,25 +315,40 @@ function Propostas() {
       </section>
 
       {formulario && (
-        <DomainDialog onClose={() => setFormulario(null)} title={formulario.id ? 'Editar proposta' : 'Nova proposta'}>
+        <DomainDialog onClose={fecharFormulario} title={formulario.id ? 'Editar proposta' : 'Nova proposta'}>
           <form className="domain-form" onSubmit={(event) => void salvar(event)}>
             {!formulario.id && (
-              <div className="domain-form-grid">
-                <label>
-                  Desafio aberto *
-                  <select onChange={(event) => setFormulario((atual) => ({ ...atual, desafioId: event.target.value }))} required value={formulario.desafioId}>
-                    <option value="">Selecione</option>
-                    {desafios.map((desafio) => <option key={desafio.id} value={desafio.id}>{desafio.titulo}</option>)}
-                  </select>
-                </label>
-                <label>
-                  Minha equipe *
-                  <select onChange={(event) => setFormulario((atual) => ({ ...atual, equipeId: event.target.value }))} required value={formulario.equipeId}>
-                    <option value="">Selecione</option>
-                    {equipes.map((equipe) => <option key={equipe.id} value={equipe.id}>{equipe.nome}</option>)}
-                  </select>
-                </label>
-              </div>
+              <>
+                {(!desafios.length || !equipes.length) && (
+  <DomainNotice>
+    {!desafios.length && !equipes.length
+      ? equipesSemOrientador
+        ? 'É necessário haver desafios abertos e uma equipe ativa com Professor orientador para cadastrar uma proposta.'
+        : 'É necessário haver desafios abertos e uma equipe vinculada para cadastrar uma proposta.'
+      : !desafios.length
+        ? 'Não há desafios abertos disponíveis para receber propostas.'
+        : equipesSemOrientador
+          ? 'Sua equipe precisa ter um Professor orientador vinculado antes de receber propostas.'
+          : 'Você precisa integrar uma equipe ativa com Professor orientador antes de criar uma proposta.'}
+  </DomainNotice>
+)}
+                <div className="domain-form-grid">
+                  <label>
+                    Desafio aberto *
+                    <select onChange={(event) => setFormulario((atual) => ({ ...atual, desafioId: event.target.value }))} required value={formulario.desafioId}>
+                      <option value="">Selecione</option>
+                      {desafios.map((desafio) => <option key={desafio.id} value={desafio.id}>{desafio.titulo}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    Minha equipe *
+                    <select onChange={(event) => setFormulario((atual) => ({ ...atual, equipeId: event.target.value }))} required value={formulario.equipeId}>
+                      <option value="">Selecione</option>
+                      {equipes.map((equipe) => <option key={equipe.id} value={equipe.id}>{equipe.nome}</option>)}
+                    </select>
+                  </label>
+                </div>
+              </>
             )}
             {campos.map(([campo, rotulo, obrigatorio]) => (
               <label key={campo}>
@@ -285,10 +360,10 @@ function Propostas() {
                 )}
               </label>
             ))}
-            <DomainNotice>{erro}</DomainNotice>
+            <DomainNotice>{erroFormulario}</DomainNotice>
             <div className="domain-actions">
-              <button className="secondary" onClick={() => setFormulario(null)} type="button">Cancelar</button>
-              <button disabled={operacao === 'salvar'} type="submit">{operacao === 'salvar' ? 'Salvando...' : 'Salvar rascunho'}</button>
+              <button className="secondary" onClick={fecharFormulario} type="button">Cancelar</button>
+              <button disabled={operacao === 'salvar' || (!formulario.id && (!desafios.length || !equipes.length))} type="submit">{operacao === 'salvar' ? 'Salvando...' : 'Salvar rascunho'}</button>
             </div>
           </form>
         </DomainDialog>

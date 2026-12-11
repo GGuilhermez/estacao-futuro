@@ -178,6 +178,9 @@ export function createEquipesService({ getPrisma = getPrismaClient } = {}) {
     if (![PERFIL_ADMINISTRADOR, PERFIL_PROFESSOR].includes(actor?.perfil)) {
       throw new DomainError(403, 'PROFILE_FORBIDDEN', 'Somente Administrador ou Professor pode vincular orientadores.');
     }
+    if (actor.perfil === PERFIL_ADMINISTRADOR && !requestedAdvisorId) {
+      throw new DomainError(400, 'TEAM_ADVISOR_REQUIRED', 'Cada equipe deve manter um Professor orientador.');
+    }
     try {
       const prisma = await getPrisma();
       const team = await findVisibleTeam(prisma, actor, id);
@@ -236,6 +239,28 @@ export function createEquipesService({ getPrisma = getPrismaClient } = {}) {
         throw new DomainError(400, 'INVALID_TEAM_MEMBER', 'Selecione um Estudante ativo.');
       }
 
+      const submittedProposals = await prisma.proposta.findMany({
+        where: { equipeId: id, status: { in: ['ENVIADA', 'EM_AVALIACAO', 'APROVADA', 'REPROVADA'] } },
+        select: { desafioId: true },
+      });
+      if (submittedProposals.length && actor.perfil !== PERFIL_ADMINISTRADOR) {
+        throw new DomainError(403, 'TEAM_COMPOSITION_ADMIN_REQUIRED', 'Após o envio de proposta, somente o Administrador pode alterar a composição da equipe.');
+      }
+      if (submittedProposals.length) {
+        const competingProposal = await prisma.proposta.findFirst({
+          where: {
+            equipeId: { not: id },
+            desafioId: { in: [...new Set(submittedProposals.map(({ desafioId }) => desafioId))] },
+            status: { in: ['ENVIADA', 'EM_AVALIACAO'] },
+            equipe: { membros: { some: { usuarioId, dataSaida: null } } },
+          },
+          select: { id: true },
+        });
+        if (competingProposal) {
+          throw new DomainError(409, 'STUDENT_COMPETING_TEAM', 'O Estudante já integra outra equipe com proposta submetida para o mesmo desafio.');
+        }
+      }
+
       const existing = await prisma.membroEquipe.findUnique({
         where: { equipeId_usuarioId: { equipeId: id, usuarioId } },
         select: { id: true, dataSaida: true },
@@ -270,6 +295,13 @@ export function createEquipesService({ getPrisma = getPrismaClient } = {}) {
       const canLeaveOwnTeam = actor.perfil === PERFIL_ESTUDANTE && usuarioId === actor.id;
       if (!canManageTeam && !canLeaveOwnTeam) {
         throw new DomainError(403, 'TEAM_FORBIDDEN', 'Você não pode remover este integrante.');
+      }
+      const hasSubmittedProposal = await prisma.proposta.findFirst({
+        where: { equipeId: id, status: { in: ['ENVIADA', 'EM_AVALIACAO', 'APROVADA', 'REPROVADA'] } },
+        select: { id: true },
+      });
+      if (hasSubmittedProposal && actor.perfil !== PERFIL_ADMINISTRADOR) {
+        throw new DomainError(403, 'TEAM_COMPOSITION_ADMIN_REQUIRED', 'Após o envio de proposta, somente o Administrador pode alterar a composição da equipe.');
       }
       const result = await prisma.membroEquipe.updateMany({
         where: { equipeId: id, usuarioId, dataSaida: null },
