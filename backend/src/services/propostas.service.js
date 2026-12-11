@@ -204,11 +204,13 @@ export function createPropostasService({ getPrisma = getPrismaClient } = {}) {
           }),
           transaction.equipe.findUnique({
             where: { id: payload.equipeId },
-            select: { id: true, orientadorId: true },
+            select: { id: true, orientadorId: true, desafioId: true, estado: true },
           }),
         ]);
         if (!challenge) throw new DomainError(404, 'CHALLENGE_NOT_FOUND', 'Desafio não encontrado.');
         if (!team) throw new DomainError(404, 'TEAM_NOT_FOUND', 'Equipe não encontrada.');
+        if (team.estado === 'ENCERRADA') throw new DomainError(409, 'TEAM_CLOSED', 'Equipes encerradas nÃ£o podem apresentar propostas.');
+        if (team.desafioId && team.desafioId !== challenge.id) throw new DomainError(409, 'TEAM_CHALLENGE_MISMATCH', 'A proposta deve estar vinculada ao desafio da equipe.');
         if (!team.orientadorId) throw new DomainError(409, 'TEAM_ADVISOR_REQUIRED', 'A equipe precisa de um Professor orientador antes de criar uma proposta.');
         if (!canSubmitOnDate(challenge)) {
           throw new DomainError(409, 'CHALLENGE_NOT_OPEN', 'O desafio não está recebendo propostas nesta data.');

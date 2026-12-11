@@ -162,13 +162,10 @@ export function createDesafiosService({ getPrisma = getPrismaClient } = {}) {
     }
   }
 
-  async function assertSecretaryAccess(prisma, actor, secretariaId, { requireActive = false } = {}) {
+  async function assertSecretaryAccess(prisma, secretariaId, { requireActive = false } = {}) {
     const where = {
       id: secretariaId,
       ...(requireActive ? { ativo: true } : {}),
-      ...(actor.perfil === PERFIL_GESTOR
-        ? { desafios: { some: { criadoPor: actor.id } } }
-        : {}),
     };
     const secretaria = await prisma.secretaria.findFirst({
       where,
@@ -189,7 +186,7 @@ export function createDesafiosService({ getPrisma = getPrismaClient } = {}) {
     });
     try {
       const prisma = await getPrisma();
-      await assertSecretaryAccess(prisma, actor, payload.secretariaId, { requireActive: true });
+      await assertSecretaryAccess(prisma, payload.secretariaId, { requireActive: true });
       return await prisma.desafio.create({
         data: {
           ...toPrismaDates(payload),
@@ -221,7 +218,7 @@ export function createDesafiosService({ getPrisma = getPrismaClient } = {}) {
         throw new DomainError(403, 'CHALLENGE_REVIEW_LOCKED', 'O Gestor só pode editar rascunhos da sua secretaria.');
       }
       if (payload.secretariaId) {
-        await assertSecretaryAccess(prisma, actor, payload.secretariaId, { requireActive: true });
+        await assertSecretaryAccess(prisma, payload.secretariaId, { requireActive: true });
       }
       const next = {
         ...current,

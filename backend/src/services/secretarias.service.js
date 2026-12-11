@@ -35,10 +35,11 @@ function ensureActor(actor) {
   }
 }
 
-function secretaryScope(actor) {
-  return actor.perfil === PERFIL_GESTOR
-    ? { desafios: { some: { criadoPor: actor.id } } }
-    : {};
+function secretaryScope() {
+  // Gestores precisam escolher uma secretaria ao cadastrar o primeiro desafio.
+  // Restringir a lista às secretarias com desafios já criados por eles impedia
+  // esse primeiro cadastro e deixava o seletor vazio.
+  return {};
 }
 
 export function createSecretariasService({ getPrisma = getPrismaClient } = {}) {

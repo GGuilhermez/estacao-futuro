@@ -138,14 +138,11 @@ export function validateSecretariaPayload(body, { partial = false } = {}) {
     payload.nome = readText(body.nome, 'o nome da secretaria', { required: true, max: 150 });
   }
   if (!partial || Object.hasOwn(body, 'descricao')) {
-    payload.descricao = readText(body.descricao, 'a descrição', { max: 5000 }) ?? null;
+    payload.descricao = readText(body.descricao, 'a descriÃ§Ã£o', { max: 5000 }) ?? null;
   }
-  if (partial && Object.keys(payload).length === 0) {
-    invalid('Informe ao menos um campo para atualizar.');
-  }
+  if (partial && Object.keys(payload).length === 0) invalid('Informe ao menos um campo para atualizar.');
   return payload;
 }
-
 export function validateActivePayload(body) {
   requireObject(body);
   rejectUnknownFields(body, new Set(['ativo']));
@@ -250,20 +247,24 @@ export function validateTeamQuery(query = {}) {
 
 export function validateTeamPayload(body, { partial = false } = {}) {
   requireObject(body);
-  rejectUnknownFields(body, new Set(['nome', 'descricao']));
+  rejectUnknownFields(body, new Set(['nome', 'descricao', 'desafioId', 'orientadorId', 'estudanteIds']));
   const payload = {};
   if (!partial || Object.hasOwn(body, 'nome')) {
     payload.nome = readText(body.nome, 'o nome da equipe', { required: true, max: 150 });
   }
   if (!partial || Object.hasOwn(body, 'descricao')) {
-    payload.descricao = readText(body.descricao, 'a descrição', { max: 5000 }) ?? null;
+    payload.descricao = readText(body.descricao, 'a descriÃ§Ã£o', { max: 5000 }) ?? null;
   }
-  if (partial && Object.keys(payload).length === 0) {
-    invalid('Informe ao menos um campo para atualizar.');
+  if (!partial || Object.hasOwn(body, 'desafioId')) payload.desafioId = readId(body.desafioId, 'identificador do desafio');
+  if (Object.hasOwn(body, 'orientadorId')) payload.orientadorId = readId(body.orientadorId, 'identificador do professor');
+  if (Object.hasOwn(body, 'estudanteIds')) {
+    if (!Array.isArray(body.estudanteIds) || body.estudanteIds.length > 5) invalid('A equipe pode ter no mÃ¡ximo cinco estudantes.');
+    payload.estudanteIds = body.estudanteIds.map((id) => readId(id, 'identificador do estudante'));
+    if (new Set(payload.estudanteIds).size !== payload.estudanteIds.length) invalid('NÃ£o repita estudantes na equipe.');
   }
+  if (partial && Object.keys(payload).length === 0) invalid('Informe ao menos um campo para atualizar.');
   return payload;
 }
-
 export function validateCandidateQuery(query = {}) {
   requireObject(query);
   rejectUnknownFields(query, new Set(['perfil', 'search']));

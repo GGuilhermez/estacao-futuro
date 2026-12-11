@@ -104,5 +104,11 @@ export function createEquipesController(service) {
         next(error);
       }
     },
+    close: async (request, response, next) => {
+      try {
+        const equipe = await service.close(request.user, validateDomainId(request.params.id));
+        response.status(200).json({ equipe });
+      } catch (error) { next(error); }
+    },
   };
 }

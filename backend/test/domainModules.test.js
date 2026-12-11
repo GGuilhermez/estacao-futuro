@@ -11,6 +11,7 @@ import {
   validateChallengePayload,
   validateProposalCreatePayload,
   validateSecretariaPayload,
+  validateTeamPayload,
 } from '../src/validations/domain.validation.js';
 
 const ids = {
@@ -189,7 +190,7 @@ test('proposal creation endpoint is restricted to Estudante profile', async () =
   });
 });
 
-test('secretariat list is scoped to the logged-in Gestor', async () => {
+test('secretariat list lets a Gestor choose a secretaria for a first challenge', async () => {
   let receivedWhere;
   const prisma = {
     secretaria: {
@@ -207,7 +208,7 @@ test('secretariat list is scoped to the logged-in Gestor', async () => {
     search: '',
     ativo: undefined,
   });
-  assert.deepEqual(receivedWhere.desafios, { some: { criadoPor: ids.manager } });
+  assert.deepEqual(receivedWhere, {});
   assert.deepEqual(result.secretarias, []);
 });
 
@@ -234,25 +235,41 @@ test('public challenge reads only return open challenges', async () => {
   assert.equal(challengeAcceptsProposals({ status: 'ABERTO' }), true);
 });
 
-test('student-created team automatically associates its creator as a member', async () => {
-  let receivedData;
-  const prisma = {
-    equipe: {
-      create: async ({ data }) => {
-        receivedData = data;
-        return { id: ids.team, ...data, orientador: null, membros: [], _count: { propostas: 0 } };
-      },
+test('professor creates a team under own advising and links its challenge and students', async () => {
+  let created;
+  const tx = {
+    desafio: { findUnique: async () => ({ id: ids.challenge, status: 'ABERTO', dataAbertura: null, dataEncerramento: null }) },
+    usuario: {
+      findUnique: async ({ where }) => ({ id: where.id, perfil: 'PROFESSOR', ativo: true }),
+      findMany: async ({ where }) => where.id.in.map((id) => ({ id })),
     },
+    membroEquipe: { findFirst: async () => null },
+    equipe: { create: async ({ data }) => { created = data; return { id: ids.team, ...data, desafio: { titulo: 'Desafio' }, orientador: { nome: 'Professora' }, membros: [], _count: { propostas: 0 } }; } },
+    equipeHistorico: { create: async () => ({}) },
   };
-  const service = createEquipesService({ getPrisma: async () => prisma });
-  await service.create(profiles.student, { nome: 'Equipe acadêmica', descricao: null });
-  assert.equal(receivedData.orientadorId, null);
-  assert.deepEqual(receivedData.membros.create, {
-    usuarioId: ids.student,
-    funcao: 'ESTUDANTE',
-  });
+  const service = createEquipesService({ getPrisma: async () => ({ $transaction: (callback) => callback(tx) }) });
+  await service.create(profiles.professor, { nome: 'Equipe', descricao: null, desafioId: ids.challenge, estudanteIds: [ids.student] });
+  assert.equal(created.orientadorId, ids.professor);
+  assert.deepEqual(created.membros.create, [{ usuarioId: ids.student, funcao: 'ESTUDANTE' }]);
+  assert.equal(created.desafioId, ids.challenge);
 });
 
+test('students cannot add or remove team members and professors cannot reassign advisors', async () => {
+  const service = createEquipesService({ getPrisma: async () => ({}) });
+  await assert.rejects(service.addMember(profiles.student, ids.team, ids.student), (error) => error.code === 'PROFILE_FORBIDDEN');
+  await assert.rejects(service.removeMember(profiles.student, ids.team, ids.student), (error) => error.code === 'PROFILE_FORBIDDEN');
+  await assert.rejects(service.assignAdvisor(profiles.professor, ids.team, ids.professor), (error) => error.code === 'PROFILE_FORBIDDEN');
+});
+test('team payload rejects a sixth student and repeated student IDs', () => {
+  const idsSix = [ids.student, ...Array.from({ length: 5 }, (_, index) => `99999999-9999-4999-8999-${String(index + 1).padStart(12, '0')}`)];
+  assert.throws(() => validateTeamPayload({ nome: 'Equipe', descricao: null, desafioId: ids.challenge, estudanteIds: idsSix }), /cinco estudantes/);
+  assert.throws(() => validateTeamPayload({ nome: 'Equipe', descricao: null, desafioId: ids.challenge, estudanteIds: [ids.student, ids.student] }), /repita estudantes/);
+});
+test('student cannot create or modify a team', async () => {
+  const service = createEquipesService({ getPrisma: async () => ({}) });
+  await assert.rejects(service.create(profiles.student, { nome: 'Equipe', desafioId: ids.challenge }), (error) => error.code === 'PROFILE_FORBIDDEN');
+  await assert.rejects(service.update(profiles.student, ids.team, { nome: 'Alterada' }), (error) => error.code === 'PROFILE_FORBIDDEN');
+});
 function proposalTransaction(challengeStatus, calls) {
   const challenge = {
     id: ids.challenge,

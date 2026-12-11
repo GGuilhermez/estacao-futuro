@@ -101,6 +101,9 @@ model Usuario {
   identidadeAuth SupabaseAuthIdentity @relation(fields: [id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   desafiosCriados       Desafio[]             @relation("DesafioCriador")
+  equipesCriadas        Equipe[]              @relation("EquipeCriador")
+  equipesAtualizadas    Equipe[]              @relation("EquipeAtualizador")
+  historicoEquipes      EquipeHistorico[]     @relation("EquipeHistoricoAutor")
   propostasCriadas      Proposta[]            @relation("PropostaCriador")
   avaliacoes            Avaliacao[]           @relation("AvaliacaoAvaliador")
   avaliacoesRevisadas   Avaliacao[]           @relation("AvaliacaoRevisor")
@@ -158,6 +161,7 @@ model Desafio {
   secretaria Secretaria @relation(fields: [secretariaId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   criador    Usuario    @relation("DesafioCriador", fields: [criadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction)
   propostas  Proposta[]
+  equipes    Equipe[]
   projetosLegados Projeto[] @relation("ProjetoDesafioLegado")
 
   @@index([secretariaId], map: "idx_desafios_secretaria_id")
@@ -172,16 +176,42 @@ model Equipe {
   descricao        String?
   orientadorId     String?  @map("orientador_id") @db.Uuid
   projetoLegadoId  String?  @map("projeto_legado_id") @db.Uuid
+  desafioId        String?  @map("desafio_id") @db.Uuid
+  estado           String   @default("ATIVA") @db.VarChar(20)
+  criadoPor        String?  @map("criado_por") @db.Uuid
+  atualizadoPor    String?  @map("atualizado_por") @db.Uuid
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   orientador    Usuario?       @relation("EquipeOrientador", fields: [orientadorId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   projetoLegado Projeto?       @relation("EquipeProjetoLegado", fields: [projetoLegadoId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  desafio       Desafio?       @relation(fields: [desafioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  criador       Usuario?       @relation("EquipeCriador", fields: [criadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  atualizador   Usuario?       @relation("EquipeAtualizador", fields: [atualizadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction)
   membros       MembroEquipe[]
   propostas     Proposta[]
+  historico     EquipeHistorico[]
 
   @@index([orientadorId], map: "idx_equipes_orientador_id")
   @@index([projetoLegadoId], map: "idx_equipes_projeto_legado_id")
+  @@index([desafioId], map: "idx_equipes_desafio_id")
+  @@index([criadoPor], map: "idx_equipes_criado_por")
   @@map("equipes")
+  @@schema("public")
+}
+
+model EquipeHistorico {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  equipeId  String   @map("equipe_id") @db.Uuid
+  autorId   String   @map("autor_id") @db.Uuid
+  acao      String   @db.VarChar(40)
+  detalhes  Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  equipe Equipe @relation(fields: [equipeId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  autor  Usuario @relation("EquipeHistoricoAutor", fields: [autorId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([equipeId, createdAt], map: "idx_historico_equipes_equipe_created")
+  @@map("historico_equipes")
   @@schema("public")
 }
 

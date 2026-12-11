@@ -5,10 +5,12 @@ import { useDomainApi, formatDomainDate } from '../components/domain/domain-util
 import { listarAvaliacoes, listarCriteriosAvaliacao, listarDesignacoes, designarAvaliador, registrarAvaliacao, publicarResultado, devolverAvaliacao } from '../services/avaliacaoService';
 import { listarPropostas } from '../services/propostaService';
 import { listarUsuarios } from '../services/usuarioService';
+import './Avaliacoes.css';
 
 function Avaliacoes() {
   const request = useDomainApi();
   const { perfil } = useAuth();
+  const administrador = perfil?.perfilCodigo === 'ADMINISTRADOR';
   const [avaliacoes, setAvaliacoes] = useState([]);
   const [criterios, setCriterios] = useState([]);
   const [designacoes, setDesignacoes] = useState([]);
@@ -22,8 +24,10 @@ function Avaliacoes() {
   const [salvando, setSalvando] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
-  const administrador = perfil?.perfilCodigo === 'ADMINISTRADOR';
+  const [abaAtiva, setAbaAtiva] = useState(() => administrador ? 'avaliacoes' : 'designacoes');
   const avaliador = ['PROFESSOR', 'GESTOR'].includes(perfil?.perfilCodigo);
+  const avaliacoesOrdenadas = [...avaliacoes].sort((a, b) => Number(b.statusRevisao === 'PENDENTE') - Number(a.statusRevisao === 'PENDENTE'));
+  const avaliacoesPendentes = avaliacoes.filter((avaliacao) => avaliacao.statusRevisao === 'PENDENTE').length;
 
   const recarregar = useCallback(() => setAtualizacao((valor) => valor + 1), []);
 
@@ -144,8 +148,45 @@ function Avaliacoes() {
       description="Consulte os critérios ativos e as avaliações registradas no seu escopo."
       actions={administrador && <button className="domain-button" onClick={() => void abrirDesignacao()} type="button">Designar avaliador</button>}
     >
+      <nav className="evaluation-tabs" role="tablist" aria-label="Seções de avaliação">
+        <button
+          id="evaluation-tab-designacoes"
+          className={abaAtiva === 'designacoes' ? 'is-active' : ''}
+          type="button"
+          role="tab"
+          aria-selected={abaAtiva === 'designacoes'}
+          aria-controls="evaluation-panel-designacoes"
+          onClick={() => setAbaAtiva('designacoes')}
+        >
+          Designações
+        </button>
+        <button
+          id="evaluation-tab-avaliacoes"
+          className={abaAtiva === 'avaliacoes' ? 'is-active' : ''}
+          type="button"
+          role="tab"
+          aria-selected={abaAtiva === 'avaliacoes'}
+          aria-controls="evaluation-panel-avaliacoes"
+          aria-label={administrador && avaliacoesPendentes ? `Avaliações registradas, ${avaliacoesPendentes} pendentes` : undefined}
+          onClick={() => setAbaAtiva('avaliacoes')}
+        >
+          Avaliações registradas
+          {administrador && avaliacoesPendentes > 0 && <span className="evaluation-tabs-badge" aria-hidden="true">{avaliacoesPendentes}</span>}
+        </button>
+        <button
+          id="evaluation-tab-criterios"
+          className={abaAtiva === 'criterios' ? 'is-active' : ''}
+          type="button"
+          role="tab"
+          aria-selected={abaAtiva === 'criterios'}
+          aria-controls="evaluation-panel-criterios"
+          onClick={() => setAbaAtiva('criterios')}
+        >
+          Critérios ativos
+        </button>
+      </nav>
       <DomainNotice>{erro}</DomainNotice>
-      <section className="domain-panel">
+      {abaAtiva === 'designacoes' && <section className="domain-panel" id="evaluation-panel-designacoes" role="tabpanel" aria-labelledby="evaluation-tab-designacoes" tabIndex={0}>
         <h3>{administrador ? 'Designações' : 'Minhas designações'}</h3>
         {carregando ? <p role="status">Carregando designações...</p> : designacoes.length ? (
           <div className="domain-results">
@@ -166,21 +207,7 @@ function Avaliacoes() {
             ))}
           </div>
         ) : <DomainEmpty>Não há designações registradas no seu escopo.</DomainEmpty>}
-      </section>
-
-      <section className="domain-panel">
-        <h3>Critérios ativos</h3>
-        {carregando ? <p role="status">Carregando critérios...</p> : criterios.length ? (
-          <div className="domain-results">
-            {criterios.map((criterio) => (
-              <article className="domain-card" key={criterio.id}>
-                <header className="domain-card-header"><h4>{criterio.nome}</h4><span>Peso: {Number(criterio.peso)}</span></header>
-                {criterio.descricao && <p>{criterio.descricao}</p>}
-              </article>
-            ))}
-          </div>
-        ) : <DomainEmpty>Não há critérios ativos cadastrados.</DomainEmpty>}
-      </section>
+      </section>}
 
       {modal === 'designar' && (
         <DomainDialog title="Designar avaliador" onClose={() => setModal(null)}>
@@ -217,30 +244,60 @@ function Avaliacoes() {
         </DomainDialog>
       )}
 
-      <section className="domain-panel">
+      {abaAtiva === 'avaliacoes' && <section className="domain-panel" id="evaluation-panel-avaliacoes" role="tabpanel" aria-labelledby="evaluation-tab-avaliacoes" tabIndex={0}>
         <h3>Avaliações registradas</h3>
         {carregando ? <p role="status">Carregando avaliações...</p> : avaliacoes.length ? (
           <div className="domain-results">
-            {avaliacoes.map((avaliacao) => (
-              <article className="domain-card" key={avaliacao.id}>
+            {avaliacoesOrdenadas.map((avaliacao) => (
+              <article className={`domain-card evaluation-review-card${avaliacao.statusRevisao === 'PENDENTE' ? ' evaluation-review-card--pending' : ''}`} key={avaliacao.id}>
                 <header className="domain-card-header">
                   <div><h4>{avaliacao.proposta?.titulo || 'Proposta'}</h4><p>{avaliacao.proposta?.desafio?.titulo} · Equipe {avaliacao.proposta?.equipe?.nome}</p></div>
                   <DomainStatus value={avaliacao.statusRevisao === 'PUBLICADA' ? avaliacao.resultado : avaliacao.statusRevisao} />
                 </header>
-                <p>Avaliador: {avaliacao.avaliador?.nome} · Ciclo {avaliacao.ciclo}, revisão {avaliacao.revisao} · {formatDomainDate(avaliacao.dataAvaliacao)}</p>
-                {avaliacao.statusRevisao === 'PUBLICADA' && <p>Resultado publicado por {avaliacao.revisor?.nome} · {formatDomainDate(avaliacao.dataRevisao)}</p>}
-                {avaliacao.observacoes && <p>{avaliacao.observacoes}</p>}
-                {avaliacao.justificativaAjustes && <p><strong>Ajustes solicitados:</strong> {avaliacao.justificativaAjustes}</p>}
-                {avaliacao.justificativaDevolucao && <p><strong>Devolvida por {avaliacao.revisor?.nome}:</strong> {avaliacao.justificativaDevolucao}</p>}
-                {avaliacao.notas?.length > 0 && (
-                  <ul>{avaliacao.notas.map((nota) => <li key={nota.id}>{nota.criterio.nome}: {Number(nota.nota)}{nota.comentario ? ` — ${nota.comentario}` : ''}</li>)}</ul>
-                )}
-                {administrador && avaliacao.statusRevisao === 'PENDENTE' && <div className="domain-actions"><button disabled={salvando} onClick={() => void publicar(avaliacao.id)} type="button">{salvando ? 'Salvando...' : 'Publicar resultado'}</button><button className="secondary" disabled={salvando} onClick={() => setModal({ modo: 'devolver', avaliacaoId: avaliacao.id })} type="button">Devolver para correção</button></div>}
+                <div className="evaluation-review-layout">
+                  <div className="evaluation-review-content">
+                    <div className="evaluation-review-meta">
+                      <span><strong>Avaliador:</strong> {avaliacao.avaliador?.nome}</span>
+                      <span><strong>Ciclo:</strong> {avaliacao.ciclo} · <strong>Revisão:</strong> {avaliacao.revisao}</span>
+                      <span><strong>Data:</strong> {formatDomainDate(avaliacao.dataAvaliacao)}</span>
+                    </div>
+                    {avaliacao.statusRevisao === 'PUBLICADA' && <p><strong>Resultado publicado por:</strong> {avaliacao.revisor?.nome} · {formatDomainDate(avaliacao.dataRevisao)}</p>}
+                    {avaliacao.observacoes && <p>{avaliacao.observacoes}</p>}
+                    {avaliacao.justificativaAjustes && <p><strong>Ajustes solicitados:</strong> {avaliacao.justificativaAjustes}</p>}
+                    {avaliacao.justificativaDevolucao && <p><strong>Devolvida por {avaliacao.revisor?.nome}:</strong> {avaliacao.justificativaDevolucao}</p>}
+                    <section className="evaluation-review-notes" aria-label="Notas da avaliação">
+                      <h5>Notas por critério</h5>
+                      {avaliacao.notas?.length > 0 ? (
+                        <ul>{avaliacao.notas.map((nota) => <li key={nota.id}><strong>{nota.criterio.nome}: {Number(nota.nota)}</strong>{nota.comentario && <span>{nota.comentario}</span>}</li>)}</ul>
+                      ) : <p>Não há notas por critério nesta avaliação.</p>}
+                    </section>
+                  </div>
+                  {administrador && avaliacao.statusRevisao === 'PENDENTE' && (
+                    <div className="domain-actions evaluation-review-actions" aria-label="Ações administrativas">
+                      <button className="evaluation-publish-button" disabled={salvando} onClick={() => void publicar(avaliacao.id)} type="button">{salvando ? 'Salvando...' : 'Publicar resultado'}</button>
+                      <button className="secondary" disabled={salvando} onClick={() => setModal({ modo: 'devolver', avaliacaoId: avaliacao.id })} type="button">Devolver para correção</button>
+                    </div>
+                  )}
+                </div>
               </article>
             ))}
           </div>
         ) : <DomainEmpty>Não há avaliações registradas disponíveis no seu escopo.</DomainEmpty>}
-      </section>
+      </section>}
+
+      {abaAtiva === 'criterios' && <section className="domain-panel evaluation-criteria-panel" id="evaluation-panel-criterios" role="tabpanel" aria-labelledby="evaluation-tab-criterios" tabIndex={0}>
+        <h3>Critérios ativos</h3>
+        {carregando ? <p role="status">Carregando critérios...</p> : criterios.length ? (
+          <div className="domain-results">
+            {criterios.map((criterio) => (
+              <article className="domain-card" key={criterio.id}>
+                <header className="domain-card-header"><h4>{criterio.nome}</h4><span>Peso: {Number(criterio.peso)}</span></header>
+                {criterio.descricao && <p>{criterio.descricao}</p>}
+              </article>
+            ))}
+          </div>
+        ) : <DomainEmpty>Não há critérios ativos cadastrados.</DomainEmpty>}
+      </section>}
     </DomainPage>
   );
 }

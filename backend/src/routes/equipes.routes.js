@@ -17,13 +17,14 @@ export function createEquipesRouter({
 
   router.get('/candidatos', staffProfiles, controller.candidates);
   router.get('/', teamProfiles, controller.list);
-  router.post('/', teamProfiles, controller.create);
+  router.post('/', staffProfiles, controller.create);
   router.get('/:id', teamProfiles, controller.getById);
-  router.patch('/:id', teamProfiles, controller.update);
-  router.put('/:id/orientador', staffProfiles, controller.assignAdvisor);
+  router.patch('/:id', staffProfiles, controller.update);
+  router.put('/:id/orientador', authorizeProfiles('ADMINISTRADOR'), controller.assignAdvisor);
+  router.post('/:id/encerrar', authorizeProfiles('ADMINISTRADOR'), controller.close);
   router.get('/:id/membros', teamProfiles, controller.listMembers);
   router.post('/:id/membros', staffProfiles, controller.addMember);
-  router.delete('/:id/membros/:usuarioId', teamProfiles, controller.removeMember);
+  router.delete('/:id/membros/:usuarioId', staffProfiles, controller.removeMember);
 
   return router;
 }

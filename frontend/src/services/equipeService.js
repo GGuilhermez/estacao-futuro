@@ -51,12 +51,17 @@ function removerMembro(equipeId, usuarioId) {
   );
 }
 
+function encerrarEquipe(equipeId) {
+  return apiPost(`${recursos.equipes}/${encodeURIComponent(equipeId)}/encerrar`);
+}
+
 export {
   adicionarMembro,
   atribuirOrientador,
   atualizarEquipe,
   buscarEquipePorId,
   criarEquipe,
+  encerrarEquipe,
   listarCandidatos,
   listarEquipes,
   listarMembros,
